@@ -51,15 +51,17 @@ class ConnectionMonitor(private val ctx: Context, private val app: VigieApp) : D
             val who = Apps.forUid(ctx, s.uid)
             app.iocs.matchIp(s.remote)?.let { hit ->
                 app.events.report(Source.NETWORK, Severity.CRITICAL, "ioc_ip_conn", "Connexion vers une IP malveillante connue",
-                    "$who est connecté à ${s.remote}:${s.rport} (indicateurs « ${hit.campaign} »).",
+                    "$who est connecté à ${endpoint(s.remote, s.rport)} (indicateurs « ${hit.campaign} »).",
                     pkg = who, target = s.remote)
             }
             // Connexion TCP directe vers une IP jamais résolue par DNS : typique d'un implant
             // qui code ses serveurs en dur (ou d'un trafic qui contourne notre DNS).
-            if (DnsCache.active && s.proto.startsWith("tcp") && !Apps.isPlatform(s.uid) &&
+            // Info seulement : beaucoup d'apps (messageries, Google) se connectent à des IP fixes ou
+            // réutilisent des réponses DNS antérieures au démarrage du VPN.
+            if (DnsCache.active && s.proto.startsWith("tcp") && !Apps.isPlatform(s.uid) && s.uid != android.os.Process.myUid() &&
                 DnsCache.domainFor(s.remote) == null && s.rport !in COMMON_NOISE_PORTS) {
-                app.events.report(Source.NETWORK, Severity.LOW, "no_dns_conn", "Connexion sans requête DNS",
-                    "$who → ${s.remote}:${s.rport} sans résolution DNS préalable.",
+                app.events.report(Source.NETWORK, Severity.INFO, "no_dns_conn", "Connexion sans requête DNS",
+                    "$who → ${endpoint(s.remote, s.rport)} sans résolution DNS préalable.",
                     pkg = who, target = s.remote)
             }
         }
@@ -76,7 +78,7 @@ class ConnectionMonitor(private val ctx: Context, private val app: VigieApp) : D
         for (l in current - base) {
             val who = l.substringBeforeLast(':')
             app.events.report(Source.NETWORK, Severity.MEDIUM, "new_listener", "Nouveau port ouvert aux connexions entrantes",
-                "$who écoute sur le port ${l.substringAfterLast(':')} (toutes interfaces).", pkg = who, target = l)
+                "$who écoute sur le port ${l.substringAfterLast(':')} (toutes interfaces).", pkg = who, target = l, once = true)
         }
         if (current != base) dao.put(BaselineEntry(key, (base + current).joinToString(",")))
     }
@@ -121,6 +123,9 @@ class ConnectionMonitor(private val ctx: Context, private val app: VigieApp) : D
         if (ip.startsWith("::ffff:")) ip = ip.removePrefix("::ffff:")   // IPv4 mappée
         ip to p.toInt(16)
     }.getOrNull()
+
+    /** « ip:port », avec crochets pour l'IPv6 : [2001:db8::1]:443 */
+    private fun endpoint(ip: String, port: Int) = if (ip.contains(':')) "[$ip]:$port" else "$ip:$port"
 
     private fun isLoopback(ip: String) = ip.startsWith("127.") || ip == "::1" || ip == "0:0:0:0:0:0:0:1"
     private fun isLocal(ip: String) = isLoopback(ip) || ip == "0.0.0.0" || ip == "::" || ip.startsWith("0:0:0:0:0:0:0:0") ||

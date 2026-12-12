@@ -34,6 +34,9 @@ et plus tard à l'envoyer au serveur « témoin ».
 - `pkg` : identifiant d'app (paquet Android ou bundle ID iOS), absent si inconnu.
 - `target` : objet de l'alerte (domaine, IP, BSSID, capteur, chemin…), absent si sans objet.
 
+Notifications : seules les alertes au-dessus du seuil choisi (par défaut « moyen ») sont notifiées ; le journal garde tout.
+Une alerte peut être marquée « normale » : la clé `règle|paquet` (ou `règle|cible`) n'est alors plus jamais signalée.
+
 ## Règles actuelles (Android)
 
 | rule | source | gravité | signification |
@@ -41,7 +44,7 @@ et plus tard à l'envoyer au serveur « témoin ».
 | `ioc_domain` | DNS | critique | requête vers un domaine des indicateurs (bloquée) |
 | `ioc_ip_resolved` | DNS | élevée | un domaine résout vers une IP des indicateurs |
 | `ioc_ip_conn` | NETWORK | critique | connexion vers une IP des indicateurs |
-| `no_dns_conn` | NETWORK | faible | connexion TCP sans résolution DNS préalable |
+| `no_dns_conn` | NETWORK | info | connexion TCP sans résolution DNS préalable (fréquent et souvent légitime) |
 | `new_listener` | NETWORK | moyenne | nouveau port en écoute sur toutes les interfaces |
 | `screen_off_upload` | NETWORK | moyenne | > 50 Mo envoyés écran éteint |
 | `open_wifi`, `wep_wifi` | WIFI | moyenne | réseau non chiffré ou WEP |
@@ -53,7 +56,11 @@ et plus tard à l'envoyer au serveur « témoin ».
 | `integrity_*` | INTEGRITY | faible → élevée | différence avec la référence système |
 | `integrity_root_grants` | INTEGRITY | élevée | nouvelle app autorisée à devenir root (Magisk, KernelSU et dérivés, APatch) |
 | `integrity_root_manager_cert` | INTEGRITY | critique | gestionnaire root nouveau ou signé par un autre certificat |
-| `suspicious_process` | INTEGRITY | élevée | exécutable dans un dossier temporaire ou effacé |
+| `suspicious_process` | INTEGRITY | élevée | exécutable dans un dossier temporaire, ou effacé hors de `/data/adb` (une seule alerte) |
+| `deleted_root_binary` | INTEGRITY | moyenne | exécutable effacé sous `/data/adb`, hors binaires du gestionnaire root |
+| `root_manager_binary_replaced` | INTEGRITY | info | binaire du gestionnaire root remplacé par une mise à jour (normal ; redémarrage complet conseillé) |
+| `ioc_process` | INTEGRITY | critique | nom de processus présent dans les indicateurs |
+| `ioc_app` | INTEGRITY | critique | app installée présente dans les indicateurs (identifiant ou certificat) : stalkerware, espion |
 | `crash_sensitive`, `crash_burst` | CRASH | moyenne / élevée | plantage(s) d'un composant exposé |
 | `panic`, `response:*` | RESPONSE | — | actions déclenchées |
 

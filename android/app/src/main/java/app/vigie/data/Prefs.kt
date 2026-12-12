@@ -35,6 +35,16 @@ class Prefs(ctx: Context) {
     fun setAutoThreshold(action: String, s: Severity?) =
         p.edit().apply { if (s == null) remove("auto_$action") else putString("auto_$action", s.name) }.apply()
 
+    /** Gravité minimale pour notifier (le journal garde tout). Par défaut : moyen. */
+    var notifyMin: Severity
+        get() = p.getString("notify_min", null)?.let { runCatching { Severity.valueOf(it) }.getOrNull() } ?: Severity.MEDIUM
+        set(v) = p.edit().putString("notify_min", v.name).apply()
+
+    /** Alertes autorisées par l'utilisateur : clés « règle|paquet-ou-cible ». */
+    var allowed: Set<String>
+        get() = p.getStringSet("allowed", emptySet())!!.toSet()
+        set(v) = p.edit().putStringSet("allowed", v).apply()
+
     /** Période de scan (secondes) des modules par sondage. */
     var pollSeconds: Int
         get() = p.getInt("poll_s", 15)

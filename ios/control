@@ -1,6 +1,6 @@
 Package: app.vigie
 Name: Vigie
-Version: 0.1.0
+Version: 0.2.0
 Architecture: iphoneos-arm64
 Description: Surveillance anti-espionnage : filtrage DNS des domaines de logiciels espions connus, faux points d'accès Wi-Fi, accès caméra/micro, persistance, plantages suspects, réactions et bouton panique.
 Maintainer: 1992Ade

@@ -38,6 +38,7 @@ Paquets `.deb` dans les [Releases](https://github.com/1992Ade/Vigie/releases) ; 
 | Module | Sans root | Avec root | Avec un framework Xposed |
 |---|---|---|---|
 | Filtrage DNS (VPN local) + indicateurs MVT/Amnesty | ✔ | ✔ | ✔ |
+| Apps espionnes / stalkerwares installés (identifiant ou certificat de signature) | ✔ | ✔ | ✔ |
 | Connexions réseau (sockets noyau, ports ouverts, envois écran éteint) | – | ✔ | ✔ |
 | Wi-Fi (réseau ouvert, evil twin, ARP, DNS) | partiel | ✔ | ✔ |
 | Caméra / micro / localisation | « quelque chose » | qui + quand (sondage) | temps réel |
@@ -71,6 +72,13 @@ Vigie surveille aussi **le gestionnaire root lui-même** : il alerte quand une n
 4. Si le DNS privé est réglé sur un fournisseur précis, le repasser sur « Automatique » (sinon il contourne le filtrage).
 
 Les réactions automatiques sont **désactivées par défaut** : à régler dans l'onglet Réglages.
+Les notifications partent à partir du niveau « moyen » par défaut (réglable) ; le journal garde tout.
+Toute alerte peut être marquée « C'est normal » : elle ne sera plus signalée pour cette app.
+
+> **Mises à jour du gestionnaire root.** Mettre à jour le gestionnaire ou installer/retirer un module root remplace
+> ses binaires ; le démon en cours garde l'ancien fichier jusqu'au **redémarrage complet**. Le redémarrage léger proposé
+> par Vector/LSPosed ne relance que zygote : à utiliser pour les modules Xposed, et le redémarrage complet pour tout
+> ce qui passe par le gestionnaire root.
 
 ### Compiler
 

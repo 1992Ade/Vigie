@@ -12,6 +12,7 @@ import app.vigie.alert.Notifier
 import app.vigie.crash.CrashWatcher
 import app.vigie.data.Severity
 import app.vigie.data.Source
+import app.vigie.integrity.AppIocScanner
 import app.vigie.integrity.IntegrityScanner
 import app.vigie.net.ConnectionMonitor
 import app.vigie.root.Cmd
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Un détecteur tourne dans sa propre coroutine jusqu'à l'arrêt du service. */
 interface Detector {
@@ -33,7 +35,7 @@ interface Detector {
 
 /** Service au premier plan qui héberge tous les détecteurs. */
 class MonitorService : LifecycleService() {
-    private val jobs = mutableListOf<Job>()
+    private val jobs = java.util.Collections.synchronizedList(mutableListOf<Job>())
     private val app get() = application as VigieApp
     private var wifi: WifiWatchdog? = null
     private var sensors: SensorMonitor? = null
@@ -52,36 +54,45 @@ class MonitorService : LifecycleService() {
     private fun startDetectors() {
         DeviceState.register(this)
         lifecycleScope.launch(Dispatchers.Default) {
-            val rooted = Root.available()
-            if (rooted) Root.ok(Cmd.grantUsageStats(packageName))
-            else app.events.report(Source.SYSTEM, Severity.LOW, "no_root", "Accès root indisponible",
-                "Seuls le filtrage DNS, la surveillance Wi-Fi de base et les rappels caméra/micro fonctionnent.")
-
             // VPN DNS : seulement si l'utilisateur l'a déjà autorisé depuis l'interface.
             if (app.prefs.dnsFilterEnabled && VpnService.prepare(this@MonitorService) == null) {
                 startService(Intent(this@MonitorService, DnsVpnService::class.java))
             }
-
             val w = WifiWatchdog(this@MonitorService, app).also { wifi = it }
             val s = SensorMonitor(this@MonitorService, app).also { sensors = it }
-            val detectors = buildList<Detector> {
-                add(w); add(s)
-                add(IocUpdater(app))
-                if (rooted) {
-                    add(ConnectionMonitor(this@MonitorService, app))
-                    add(IntegrityScanner(this@MonitorService, app))
-                    add(CrashWatcher(app))
+            launchAll(listOf(w, s, IocUpdater(app), AppIocScanner(this@MonitorService, app)))
+            updateStatus("${jobs.size} modules actifs (sans root)")
+
+            // Root : la première demande peut expirer avant que l'utilisateur réponde à son gestionnaire.
+            // On réessaie pendant 10 minutes avant de conclure.
+            var rooted = withContext(Dispatchers.IO) { Root.available() }
+            var tries = 0
+            while (!rooted && tries++ < 40) {
+                delay(15_000)
+                rooted = withContext(Dispatchers.IO) { Root.recheck() }
+            }
+            if (!rooted) {
+                app.events.report(Source.SYSTEM, Severity.LOW, "no_root", "Accès root indisponible",
+                    "Seuls le filtrage DNS, la détection des apps espionnes, la surveillance Wi-Fi de base et les rappels " +
+                        "caméra/micro fonctionnent. Accordez l'accès root à Vigie dans votre gestionnaire puis relancez la protection.",
+                    once = true)
+                return@launch
+            }
+            Root.ok(Cmd.grantUsageStats(packageName))
+            launchAll(listOf(ConnectionMonitor(this@MonitorService, app), IntegrityScanner(this@MonitorService, app), CrashWatcher(app)))
+            updateStatus("${jobs.size} modules actifs (root)")
+        }
+    }
+
+    private fun launchAll(detectors: List<Detector>) {
+        detectors.forEach { d ->
+            jobs += lifecycleScope.launch(Dispatchers.Default) {
+                runCatching { d.run() }.onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    app.events.report(Source.SYSTEM, Severity.LOW, "detector_crash:${d.name}",
+                        "Le module « ${d.name} » s'est arrêté", it.toString())
                 }
             }
-            detectors.forEach { d ->
-                jobs += lifecycleScope.launch(Dispatchers.Default) {
-                    runCatching { d.run() }.onFailure {
-                        app.events.report(Source.SYSTEM, Severity.LOW, "detector_crash:${d.name}",
-                            "Le module « ${d.name} » s'est arrêté", it.toString())
-                    }
-                }
-            }
-            updateStatus("${detectors.size} modules actifs" + if (rooted) " (root)" else " (sans root)")
         }
     }
 
@@ -91,7 +102,7 @@ class MonitorService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        jobs.forEach { it.cancel() }
+        synchronized(jobs) { jobs.forEach { it.cancel() } }
         wifi?.close(); sensors?.close()
         DeviceState.unregister(this)
         super.onDestroy()

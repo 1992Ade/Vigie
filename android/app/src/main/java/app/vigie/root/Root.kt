@@ -18,6 +18,15 @@ object Root {
     /** true si le gestionnaire root a accordé l'accès. */
     fun available(): Boolean = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
 
+    /**
+     * Nouvelle tentative : libsu garde en cache un shell sans root si la demande a expiré
+     * (l'utilisateur n'a pas encore répondu à son gestionnaire). On le ferme pour redemander.
+     */
+    fun recheck(): Boolean {
+        Shell.getCachedShell()?.let { if (!it.isRoot) runCatching { it.close() } }
+        return available()
+    }
+
     suspend fun run(cmd: Cmd): List<String> = withContext(Dispatchers.IO) {
         if (!available()) return@withContext emptyList()
         val r = Shell.cmd(cmd.line).exec()

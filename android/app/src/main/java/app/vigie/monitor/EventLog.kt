@@ -19,6 +19,12 @@ class EventLog(private val app: VigieApp) {
         else -> 30 * 60_000L
     }
 
+    /** Clé d'autorisation : la règle + l'app concernée, à défaut la cible. */
+    fun allowKey(rule: String, pkg: String?, target: String?) = "$rule|${pkg ?: target ?: ""}"
+
+    fun allow(e: Event) { app.prefs.allowed = app.prefs.allowed + allowKey(e.rule, e.pkg, e.target) }
+    fun disallow(key: String) { app.prefs.allowed = app.prefs.allowed - key }
+
     suspend fun report(
         source: Source,
         severity: Severity,
@@ -27,16 +33,19 @@ class EventLog(private val app: VigieApp) {
         detail: String = "",
         pkg: String? = null,
         target: String? = null,
+        /** État persistant (processus, port, app installée…) : une seule alerte, jamais répétée. */
+        once: Boolean = false,
     ) {
+        if (allowKey(rule, pkg, target) in app.prefs.allowed) return
         val dao = app.db.events()
         val last = dao.lastTs(rule, target ?: "", pkg ?: "")
         val now = System.currentTimeMillis()
-        if (last != null && now - last < window(severity)) return
+        if (last != null && (once || now - last < window(severity))) return
 
         val e = Event(ts = now, source = source, severity = severity, rule = rule,
             title = title, detail = detail, pkg = pkg, target = target)
         dao.insert(e)
-        Notifier.alert(app, e)
+        if (severity >= app.prefs.notifyMin) Notifier.alert(app, e)
         if (source != Source.RESPONSE) app.responder.handle(e)
     }
 }

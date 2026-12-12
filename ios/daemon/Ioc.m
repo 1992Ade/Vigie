@@ -82,13 +82,15 @@ static NSArray<NSArray<NSString *> *> *parseIndex(NSString *yaml) {
     NSCharacterSet *trim = [NSCharacterSet characterSetWithCharactersInString:@" \"'"];
     for (NSString *raw in [yaml componentsSeparatedByString:@"\n"]) {
         NSString *line = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if ([line hasPrefix:@"- "] && ([line containsString:@"type:"] || [line containsString:@"name:"])) flush();
+        // Nouvelle entrée : « - » seul sur sa ligne, ou clé « type » (chaque entrée en a une).
+        if ([line isEqual:@"-"]) { flush(); continue; }
         if ([line hasPrefix:@"- "]) line = [line substringFromIndex:2];
         NSRange c = [line rangeOfString:@":"];
         if (c.location == NSNotFound) continue;
-        NSString *k = [line substringToIndex:c.location];
+        NSString *k = [[line substringToIndex:c.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         NSString *v = [[line substringFromIndex:c.location + 1] stringByTrimmingCharactersInSet:trim];
-        if ([k isEqual:@"name"] && !owner.length && !path.length) name = v;
+        if ([k isEqual:@"type"]) { flush(); name = @""; }
+        else if ([k isEqual:@"name"] && !owner.length && !path.length) name = v;
         else if ([k isEqual:@"owner"]) owner = v;
         else if ([k isEqual:@"repo"]) repo = v;
         else if ([k isEqual:@"branch"]) branch = v;

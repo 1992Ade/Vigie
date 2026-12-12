@@ -1,5 +1,6 @@
 #!/bin/sh
-for PL in /var/jb/Library/LaunchDaemons/app.vigie.daemon.plist "$(command -v jbroot >/dev/null 2>&1 && jbroot /Library/LaunchDaemons/app.vigie.daemon.plist)"; do
-    [ -n "$PL" ] && [ -f "$PL" ] && launchctl unload "$PL" >/dev/null 2>&1
-done
+if command -v jbroot >/dev/null 2>&1; then PL="$(jbroot /Library/LaunchDaemons/app.vigie.daemon.plist)"
+else PL=/var/jb/Library/LaunchDaemons/app.vigie.daemon.plist; fi
+[ -f "$PL" ] && launchctl unload "$PL" >/dev/null 2>&1
+[ "$1" = "remove" ] || [ "$1" = "purge" ] && rm -f "$PL"
 exit 0

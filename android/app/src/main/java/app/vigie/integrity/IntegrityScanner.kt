@@ -8,6 +8,7 @@ import app.vigie.data.Source
 import app.vigie.monitor.Detector
 import app.vigie.root.Cmd
 import app.vigie.root.Root
+import app.vigie.util.Apps
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -97,7 +98,7 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
     override suspend fun run() {
         while (currentCoroutineContext().isActive) {
             for (c in checks) runCatching { compare(c) }
-            checkProcesses()
+            runCatching { checkProcesses() }
             delay(maxOf(60_000L, app.prefs.pollSeconds * 4000L))
         }
     }
@@ -108,7 +109,7 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
         val prev = dao.get(c.key)?.value?.split('\n')?.filter { it.isNotEmpty() }?.toSet()
         if (prev == null) { dao.put(BaselineEntry(c.key, now.joinToString("\n"))); return }
         for (added in now - prev) {
-            app.events.report(Source.INTEGRITY, c.severity, "integrity_${c.key}", c.title, c.describe(added), target = added)
+            app.events.report(Source.INTEGRITY, c.severity, "integrity_${c.key}", c.title, c.describe(added), target = added, once = true)
         }
         if (c.key == "selinux" && now.none { it.equals("Enforcing", true) }) {
             app.events.report(Source.INTEGRITY, Severity.HIGH, "selinux_permissive", "SELinux n'est pas en mode Enforcing",
@@ -117,16 +118,40 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
         if (now != prev) dao.put(BaselineEntry(c.key, now.joinToString("\n")))
     }
 
-    /** Processus lancés depuis un emplacement temporaire, ou dont l'exécutable a été effacé. */
+    /**
+     * Processus : nom présent dans les indicateurs, exécutable effacé ou lancé depuis un dossier temporaire.
+     * Cas particulier : les binaires du gestionnaire root (/data/adb/ksud, ksu/bin, magisk, ap/bin) sont
+     * remplacés quand le gestionnaire se met à jour ou installe un module ; le processus en cours garde
+     * l'ancien fichier « (deleted) » jusqu'au redémarrage complet. C'est normal : simple info.
+     */
     private suspend fun checkProcesses() {
         for (l in Root.run(Cmd.processExes())) {
             val f = l.split('|'); if (f.size < 3) continue
-            val exe = f[1]
-            val suspicious = exe.endsWith("(deleted)") || SUSPICIOUS_DIRS.any { exe.startsWith(it) }
-            if (!suspicious) continue
-            app.events.report(Source.INTEGRITY, Severity.HIGH, "suspicious_process", "Processus suspect",
-                "PID ${f[0]} (${f[2]}) s'exécute depuis $exe. Les implants se lancent souvent depuis un dossier temporaire " +
-                    "puis effacent leur fichier.", target = "${f[2]}|$exe")
+            val (pid, exe, comm) = Triple(f[0], f[1], f[2])
+            val path = exe.removeSuffix(" (deleted)")
+            val deleted = exe.endsWith("(deleted)")
+
+            app.iocs.matchProcess(comm)?.let { hit ->
+                app.events.report(Source.INTEGRITY, Severity.CRITICAL, "ioc_process", "Processus d'un logiciel espion connu",
+                    "$comm (PID $pid, $path) correspond aux indicateurs « ${hit.campaign} ».", target = "$comm|$path", once = true)
+            }
+
+            when {
+                deleted && ROOT_MANAGER_BINARIES.any { path == it || path.startsWith(it) } ->
+                    app.events.report(Source.INTEGRITY, Severity.INFO, "root_manager_binary_replaced",
+                        "Binaire du gestionnaire root remplacé",
+                        "$comm tourne encore sur l'ancienne version de $path, remplacée par une mise à jour du gestionnaire " +
+                            "ou l'installation d'un module. C'est normal ; un redémarrage complet (pas le redémarrage léger) remet tout à jour.",
+                        target = path, once = true)
+                deleted && path.startsWith("/data/adb/") ->
+                    app.events.report(Source.INTEGRITY, Severity.MEDIUM, "deleted_root_binary", "Exécutable root remplacé ou effacé",
+                        "PID $pid ($comm) s'exécute depuis $path, effacé depuis son lancement. Vérifiez qu'il appartient à un module que vous avez installé.",
+                        target = "$comm|$path", once = true)
+                deleted || SUSPICIOUS_DIRS.any { path.startsWith(it) } ->
+                    app.events.report(Source.INTEGRITY, Severity.HIGH, "suspicious_process", "Processus suspect",
+                        "PID $pid ($comm) s'exécute depuis $exe. Les implants se lancent souvent depuis un dossier temporaire " +
+                            "puis effacent leur fichier.", target = "$comm|$path", once = true)
+            }
         }
     }
 
@@ -136,6 +161,12 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
 
     companion object {
         val SUSPICIOUS_DIRS = listOf("/data/local/tmp", "/dev/", "/sdcard", "/storage/", "/data/data/", "/tmp")
+        /** Binaires des gestionnaires root, réécrits lors des mises à jour et installations de modules. */
+        val ROOT_MANAGER_BINARIES = listOf(
+            "/data/adb/ksud", "/data/adb/ksu/bin/",                 // KernelSU et dérivés
+            "/data/adb/magisk/", "/debug_ramdisk/", "/sbin/",        // Magisk
+            "/data/adb/ap/bin/", "/data/adb/apd",                    // APatch, FolkPatch
+        )
         /** Installeurs considérés comme fiables (à adapter : /e/OS utilise App Lounge). */
         val TRUSTED_INSTALLERS = setOf(
             "com.android.vending", "foundation.e.apps", "org.fdroid.fdroid", "com.aurora.store",

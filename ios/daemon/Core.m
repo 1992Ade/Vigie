@@ -45,6 +45,16 @@ static long long windowMs(VGSeverity s) {
     dispatch_async(_q, ^{
         long long now = (long long)([NSDate date].timeIntervalSince1970 * 1000);
         NSString *key = [NSString stringWithFormat:@"%@|%@|%@", rule, target ?: @"", pkg ?: @""];
+        // États persistants (processus, persistance, ports) : une seule alerte, même après un redémarrage.
+        static NSSet *onceRules;
+        static dispatch_once_t o;
+        dispatch_once(&o, ^{ onceRules = [NSSet setWithObjects:@"suspicious_process", @"unknown_process_location", @"ioc_process",
+            @"integrity_persistence", @"new_listener", @"shutdown_log_anomaly", nil]; });
+        if ([onceRules containsObject:rule]) {
+            NSString *onceKey = [@"once:" stringByAppendingString:key];
+            if ([VGBaseline valueFor:onceKey]) return;
+            [VGBaseline setValue:@"1" for:onceKey];
+        }
         NSNumber *prev = self->_last[key];
         if (prev && now - prev.longLongValue < windowMs(sev)) return;
         self->_last[key] = @(now);

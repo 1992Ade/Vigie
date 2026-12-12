@@ -188,7 +188,10 @@ private fun Journal(app: VigieApp) {
         }
         if (events.isEmpty()) Text("Aucun événement.", Modifier.padding(16.dp))
         LazyColumn(contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(events, key = { it.id }) { EventCard(it) }
+            items(events, key = { it.id }) { e ->
+                EventCard(e, onAllow = if (e.severity >= Severity.LOW && e.source != app.vigie.data.Source.RESPONSE &&
+                    e.source != app.vigie.data.Source.SYSTEM) ({ app.events.allow(e) }) else null)
+            }
         }
     }
 }
@@ -196,7 +199,8 @@ private fun Journal(app: VigieApp) {
 private val dateFmt = SimpleDateFormat("dd/MM HH:mm:ss", Locale.FRANCE)
 
 @Composable
-private fun EventCard(e: Event) {
+private fun EventCard(e: Event, onAllow: (() -> Unit)?) {
+    var allowed by remember { mutableStateOf(false) }
     val color = when (e.severity) {
         Severity.CRITICAL -> Color(0xFFB3261E); Severity.HIGH -> Color(0xFFE65100)
         Severity.MEDIUM -> Color(0xFFF9A825); Severity.LOW -> Color(0xFF1565C0); Severity.INFO -> Color.Gray
@@ -212,6 +216,12 @@ private fun EventCard(e: Event) {
                     style = MaterialTheme.typography.labelSmall)
                 Text(e.title, fontWeight = if (e.acknowledged) FontWeight.Normal else FontWeight.Bold)
                 if (e.detail.isNotEmpty()) Text(e.detail, style = MaterialTheme.typography.bodySmall)
+                if (onAllow != null) {
+                    TextButton(enabled = !allowed, onClick = { onAllow(); allowed = true }, contentPadding = PaddingValues(0.dp)) {
+                        Text(if (allowed) "Autorisé : ne sera plus signalé"
+                             else "C'est normal : ne plus signaler" + (e.pkg?.let { " pour ${it.substringAfterLast('.')}" } ?: ""))
+                    }
+                }
             }
         }
     }
@@ -236,6 +246,12 @@ private fun SettingsScreen(app: VigieApp) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Notifications", style = MaterialTheme.typography.titleMedium)
+        Text("Les événements moins graves restent visibles dans le journal, sans notification.",
+            style = MaterialTheme.typography.bodySmall)
+        NotifyThresholdRow(app)
+
+        HorizontalDivider()
         Text("Réactions automatiques", style = MaterialTheme.typography.titleMedium)
         Text("Pour chaque réaction, choisissez à partir de quelle gravité elle s'applique sans vous demander.",
             style = MaterialTheme.typography.bodySmall)
@@ -260,6 +276,18 @@ private fun SettingsScreen(app: VigieApp) {
         }
 
         HorizontalDivider()
+        var allowedKeys by remember { mutableStateOf(app.prefs.allowed.sorted()) }
+        Text("Alertes autorisées (${allowedKeys.size})", style = MaterialTheme.typography.titleMedium)
+        if (allowedKeys.isEmpty()) Text("Aucune. Dans le journal, « C'est normal » ajoute une alerte ici.", style = MaterialTheme.typography.bodySmall)
+        for (k in allowedKeys) Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(k.substringAfter('|'), fontWeight = FontWeight.SemiBold)
+                Text("règle : " + k.substringBefore('|'), style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton({ app.events.disallow(k); allowedKeys = app.prefs.allowed.sorted() }) { Icon(Icons.Default.Delete, "Retirer") }
+        }
+
+        HorizontalDivider()
         Text("Fréquence d'analyse : ${poll.toInt()} s", style = MaterialTheme.typography.titleMedium)
         Slider(poll, { poll = it }, valueRange = 5f..120f, onValueChangeFinished = { app.prefs.pollSeconds = poll.toInt() })
         Text("Plus court = détection plus rapide, mais plus de batterie.", style = MaterialTheme.typography.bodySmall)
@@ -270,6 +298,26 @@ private fun SettingsScreen(app: VigieApp) {
             scope.launch { app.db.baseline().clear(); msg = "Références effacées : l'état actuel deviendra la nouvelle référence." }
         }) { Text("Réinitialiser les références système") }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotifyThresholdRow(app: VigieApp) {
+    var current by remember { mutableStateOf(app.prefs.notifyMin) }
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(open, { open = it }) {
+        OutlinedTextField(
+            value = "Notifier à partir de « ${current.label()} »", onValueChange = {}, readOnly = true,
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+        )
+        ExposedDropdownMenu(open, { open = false }) {
+            for (o in listOf(Severity.LOW, Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL)) DropdownMenuItem(
+                text = { Text("à partir de « ${o.label()} »") },
+                onClick = { current = o; app.prefs.notifyMin = o; open = false },
+            )
+        }
     }
 }
 

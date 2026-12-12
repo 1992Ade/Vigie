@@ -38,6 +38,7 @@ hooks injected by ElleKit (DNS filtering, sensor access in SpringBoard) and an a
 | Module | No root | Root | Xposed framework |
 |---|---|---|---|
 | DNS filtering (local VPN) + MVT/Amnesty indicators | ✔ | ✔ | ✔ |
+| Known spyware/stalkerware apps installed (package ID or signing certificate) | ✔ | ✔ | ✔ |
 | Network connections (kernel sockets, open ports, screen-off uploads) | – | ✔ | ✔ |
 | Wi-Fi (open network, evil twin, ARP, DNS) | partial | ✔ | ✔ |
 | Camera / microphone / location | "something" | who + when (polling) | real time |
@@ -71,6 +72,12 @@ Vigie also monitors **the root manager itself**: it alerts when a new app is gra
 4. If Private DNS is set to a specific provider, switch it back to "Automatic" (otherwise it bypasses filtering).
 
 Automatic responses are **disabled by default**: configure them in the Settings tab.
+Notifications are sent from the "medium" level by default (adjustable); everything stays in the log.
+Any alert can be marked as normal ("C'est normal") so it is never raised again for that app.
+
+> **Root manager updates.** Updating the root manager or installing/removing a root module replaces its binaries;
+> the running daemon keeps the old file until a **full reboot**. The soft reboot offered by Vector/LSPosed only
+> restarts zygote: use it for Xposed module changes, and a full reboot for anything done in the root manager.
 
 > The app interface is currently in French.
 

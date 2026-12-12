@@ -51,9 +51,9 @@ class SensorMonitor(private val ctx: Context, private val app: VigieApp) : Detec
     override suspend fun run() {
         cameraManager.registerAvailabilityCallback(camCb, main)
         audioManager.registerAudioRecordingCallback(micCb, main)
-        val rooted = Root.available()
         while (currentCoroutineContext().isActive) {
             val woke = withTimeoutOrNull(app.prefs.pollSeconds * 1000L) { wake.receive() } != null
+            val rooted = Root.available()   // l'accès root peut être accordé après le démarrage
             if (rooted) pollAppOps()
             else if (woke && !DeviceState.screenOn) {
                 // Sans root on ne connaît pas l'auteur, mais un accès écran éteint mérite une alerte.
@@ -97,7 +97,12 @@ object SensorPolicy {
             fg != null && fg != pkg && background -> Severity.LOW
             else -> Severity.INFO                                        // usage visible par l'utilisateur
         }
-        val where = if (!DeviceState.screenOn) "écran éteint" else if (fg != null && fg != pkg) "en arrière-plan" else "au premier plan"
+        val where = when {
+            !DeviceState.screenOn -> "écran éteint"
+            fg == null -> "écran allumé, app au premier plan inconnue"
+            fg != pkg -> "en arrière-plan"
+            else -> "au premier plan"
+        }
         app.events.report(Source.SENSOR, severity, "sensor_${sensor.name.lowercase()}",
             "${sensor.label.replaceFirstChar { it.uppercase() }} utilisée par ${pkg.substringAfterLast('.')}",
             "$pkg a accédé à : ${sensor.label} ($where${if (running) ", accès en cours" else ""}).",
