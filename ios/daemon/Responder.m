@@ -4,11 +4,6 @@
 #import <signal.h>
 #import <objc/message.h>
 
-@interface NSObject (VGRadios)
-- (void)setAirplaneMode:(BOOL)on;
-- (BOOL)airplaneMode;
-- (void)synchronize;
-@end
 
 @implementation VGResponder
 
@@ -60,9 +55,10 @@ static BOOL protectedProcess(NSString *path) {
     Class c = NSClassFromString(@"RadiosPreferences");
     if (!c) return NO;
     id prefs = [c new];
-    if (![prefs respondsToSelector:@selector(setAirplaneMode:)]) return NO;
-    [prefs setAirplaneMode:on];
-    if ([prefs respondsToSelector:@selector(synchronize)]) [prefs synchronize];
+    SEL set = NSSelectorFromString(@"setAirplaneMode:"), sync = NSSelectorFromString(@"synchronize");
+    if (![prefs respondsToSelector:set]) return NO;
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(prefs, set, on);
+    if ([prefs respondsToSelector:sync]) ((void (*)(id, SEL))objc_msgSend)(prefs, sync);
     return YES;
 }
 @end

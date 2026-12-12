@@ -9,7 +9,10 @@ int proc_listallpids(void *buffer, int buffersize);
 int proc_pidpath(int pid, void *buffer, uint32_t buffersize);
 int proc_name(int pid, void *buffer, uint32_t buffersize);
 
-// CFUserNotification (CoreFoundation)
+// CFUserNotification (CoreFoundation) : présent dans le SDK patché de Theos, sinon déclaré ici.
+#if __has_include(<CoreFoundation/CFUserNotification.h>)
+  #include <CoreFoundation/CFUserNotification.h>
+#else
 enum {
     kCFUserNotificationStopAlertLevel = 0,
     kCFUserNotificationNoteAlertLevel = 1,
@@ -19,3 +22,4 @@ enum {
 SInt32 CFUserNotificationDisplayNotice(CFTimeInterval timeout, CFOptionFlags flags, CFURLRef iconURL,
                                        CFURLRef soundURL, CFURLRef localizationURL, CFStringRef alertHeader,
                                        CFStringRef alertMessage, CFStringRef defaultButtonTitle);
+#endif
