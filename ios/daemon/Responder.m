@@ -18,7 +18,7 @@ static BOOL protectedProcess(NSString *path) {
     NSString *n = path.lastPathComponent;
     return [@[@"launchd", @"SpringBoard", @"backboardd", @"vigied", @"kernel_task", @"configd", @"mDNSResponder",
               @"CommCenter", @"wifid", @"securityd", @"trustd", @"lockdownd"] containsObject:n] ||
-           [path hasPrefix:@"/System/Library/"] && ![path containsString:@"/tmp/"];
+           ([path hasPrefix:@"/System/Library/"] && ![path containsString:@"/tmp/"]);
 }
 
 + (void)handleSource:(NSString *)source severity:(VGSeverity)sev rule:(NSString *)rule pid:(pid_t)pid {
