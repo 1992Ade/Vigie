@@ -89,8 +89,11 @@ cd android
 
 Publier une version : pousser un tag `vX.Y.Z`, ou lancer le workflow « Release » (onglet Actions) avec le numéro voulu ; il compile Android et iOS et publie les fichiers.
 
-Signature de release dans la CI : définir les secrets `VIGIE_KEYSTORE_B64` (keystore en base64),
-`VIGIE_KEYSTORE_PASSWORD`, `VIGIE_KEY_ALIAS`, `VIGIE_KEY_PASSWORD`. Sans eux, l'APK est signé avec une clé de débogage.
+Signature de release dans la CI : secrets du dépôt `VIGIE_KEYSTORE_B64` (keystore PKCS12 en base64, alias `vigie`) et
+`VIGIE_KEYSTORE_PASSWORD`. Sans eux, l'APK est signé avec une clé de débogage.
+
+Certificat de signature officiel (SHA-256) :
+`C6:79:9C:2A:76:FD:C8:83:EE:B7:9E:3F:B5:58:F0:6F:7A:51:95:80:54:EB:D0:5B:C7:C4:89:A6:79:1D:94:1D`
 
 ### Sécurité de l'app elle-même
 

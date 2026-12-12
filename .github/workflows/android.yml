@@ -36,19 +36,24 @@ jobs:
           if [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/vigie.jks"
             echo "VIGIE_KEYSTORE=$RUNNER_TEMP/vigie.jks" >> "$GITHUB_ENV"
+            echo "Signature : clé permanente"
+          else
+            echo "::warning::Secret VIGIE_KEYSTORE_B64 absent : APK signé avec une clé de débogage"
           fi
 
       - name: Compiler
         env:
           VIGIE_KEYSTORE_PASSWORD: ${{ secrets.VIGIE_KEYSTORE_PASSWORD }}
-          VIGIE_KEY_ALIAS: ${{ secrets.VIGIE_KEY_ALIAS }}
-          VIGIE_KEY_PASSWORD: ${{ secrets.VIGIE_KEY_PASSWORD }}
+          VIGIE_KEY_ALIAS: vigie
+          VIGIE_KEY_PASSWORD: ${{ secrets.VIGIE_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
 
-      - name: Empreinte SHA-256
-        run: sha256sum app/build/outputs/apk/release/*.apk | tee app/build/outputs/apk/release/SHA256SUMS
+      - name: Empreintes (fichier et certificat de signature)
+        run: |
+          sha256sum app/build/outputs/apk/release/*.apk | tee app/build/outputs/apk/release/SHA256SUMS
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk | grep -i "SHA-256"
 
       - uses: actions/upload-artifact@v5
         with:
