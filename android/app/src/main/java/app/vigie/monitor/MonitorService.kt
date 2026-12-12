@@ -67,17 +67,19 @@ class MonitorService : LifecycleService() {
             // On réessaie pendant 10 minutes avant de conclure.
             var rooted = withContext(Dispatchers.IO) { Root.available() }
             var tries = 0
-            while (!rooted && tries++ < 40) {
-                delay(15_000)
+            var reported = false
+            while (!rooted) {
+                delay(if (tries++ < 40) 15_000 else 60_000)
                 rooted = withContext(Dispatchers.IO) { Root.recheck() }
+                if (!rooted && tries == 40 && !reported) {
+                    reported = true
+                    app.events.report(Source.SYSTEM, Severity.LOW, "no_root", "Accès root pas encore accordé",
+                        "Seuls le filtrage DNS, la détection des apps espionnes, la surveillance Wi-Fi de base et les rappels " +
+                            "caméra/micro fonctionnent. Accordez l'accès root à Vigie dans votre gestionnaire : les autres modules " +
+                            "démarreront automatiquement.")
+                }
             }
-            if (!rooted) {
-                app.events.report(Source.SYSTEM, Severity.LOW, "no_root", "Accès root indisponible",
-                    "Seuls le filtrage DNS, la détection des apps espionnes, la surveillance Wi-Fi de base et les rappels " +
-                        "caméra/micro fonctionnent. Accordez l'accès root à Vigie dans votre gestionnaire puis relancez la protection.",
-                    once = true)
-                return@launch
-            }
+            app.events.report(Source.SYSTEM, Severity.INFO, "root_ok", "Accès root accordé", "Tous les modules sont actifs.")
             Root.ok(Cmd.grantUsageStats(packageName))
             launchAll(listOf(ConnectionMonitor(this@MonitorService, app), IntegrityScanner(this@MonitorService, app), CrashWatcher(app)))
             updateStatus("${jobs.size} modules actifs (root)")

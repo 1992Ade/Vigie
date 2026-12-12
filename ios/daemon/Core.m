@@ -108,7 +108,7 @@ static long long windowMs(VGSeverity s) {
 + (NSDictionary *)current { return [NSDictionary dictionaryWithContentsOfFile:VIGIE_PREFS] ?: @{}; }
 + (NSInteger)pollSeconds {
     NSInteger v = [[self current][@"pollSeconds"] integerValue];
-    return v >= 5 && v <= 300 ? v : 20;
+    return v >= 10 && v <= 600 ? v : 60;
 }
 + (NSInteger)thresholdFor:(NSString *)action {
     id v = [self current][[@"auto_" stringByAppendingString:action]];

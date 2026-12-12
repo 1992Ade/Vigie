@@ -49,13 +49,22 @@ static BOOL trustedPath(NSString *p) {
 }
 
 static NSArray<NSString *> *kSuspiciousDirs;
+static int screenBlanked(void);
+
+/** Écran éteint : on n'exécute qu'un passage sur 4 (économie de batterie). */
+static BOOL skipWhileIdle(int *counter) {
+    (*counter)++;
+    return screenBlanked() != 0 && (*counter % 4) != 0;
+}
 
 #pragma mark - Processus
 
 void VGStartProcessMonitor(dispatch_queue_t q) {
     kSuspiciousDirs = @[@"/private/var/tmp/", @"/tmp/", @"/private/tmp/", @"/private/var/mobile/Media/",
                         @"/private/var/mobile/Downloads/", @"/private/var/db/com.apple.xpc.roleaccountd.staging/"];
+    __block int tick = 0;
     every(q, [VGPrefs pollSeconds], ^{
+        if (skipWhileIdle(&tick)) return;
         int n = proc_listallpids(NULL, 0);
         if (n <= 0) return;
         pid_t *pids = calloc(n * 2, sizeof(pid_t));
@@ -67,7 +76,9 @@ void VGStartProcessMonitor(dispatch_queue_t q) {
             if (!path) continue;
             NSString *name = path.lastPathComponent;
 
-            NSString *camp = [[VGIoc shared] campaignForProcess:name];
+            // Un exécutable du volume système scellé (/System, /usr) ne peut pas être un implant : simple homonyme.
+            BOOL sealed = [path hasPrefix:@"/System/"] || [path hasPrefix:@"/usr/"] || [path hasPrefix:@"/sbin/"];
+            NSString *camp = sealed ? nil : [[VGIoc shared] campaignForProcess:name];
             if (camp) report(@"INTEGRITY", VGSeverityCritical, @"ioc_process", @"Processus d'un logiciel espion connu",
                 [NSString stringWithFormat:@"%@ (PID %d) correspond aux indicateurs « %@ ».", path, pids[i], camp],
                 nil, name, pids[i]);
@@ -90,14 +101,30 @@ void VGStartProcessMonitor(dispatch_queue_t q) {
 
 #pragma mark - Persistance, tweaks, profils, certificats
 
+/** Fichiers à surveiller dans le dossier des profils : un profil installé apparaît en « profile-….stub »,
+ *  une inscription MDM en CloudConfigurationDetails.plist. Les autres fichiers (UserSettings.plist,
+ *  MCSettingsEvents.plist…) changent à chaque modification de réglage et ne signalent rien. */
+static BOOL profileFileOfInterest(NSString *f) {
+    return [f hasSuffix:@".stub"] || [f isEqual:@"CloudConfigurationDetails.plist"];
+}
+
 static NSSet<NSString *> *dirFingerprint(NSString *dir) {
     NSMutableSet *s = [NSMutableSet new];
+    BOOL profiles = [dir hasSuffix:@"/ConfigurationProfiles"];
     for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
+        if (profiles && !profileFileOfInterest(f)) continue;
         NSString *full = [dir stringByAppendingPathComponent:f];
         BOOL isDir = NO;
         [[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&isDir];
         if (isDir) continue;
-        NSString *h = VGSha256File(full) ?: @"illisible";
+        // Cache (date, taille) -> SHA-256 : on ne relit le fichier que s'il a changé.
+        static NSMutableDictionary *cache;
+        if (!cache) cache = [NSMutableDictionary new];
+        NSDictionary *at = [[NSFileManager defaultManager] attributesOfItemAtPath:full error:nil];
+        NSString *stamp = [NSString stringWithFormat:@"%.0f|%llu", at.fileModificationDate.timeIntervalSince1970, at.fileSize];
+        NSArray *c = cache[full];
+        NSString *h = [c.firstObject isEqual:stamp] ? c.lastObject : nil;
+        if (!h) { h = VGSha256File(full) ?: @"illisible"; cache[full] = @[stamp, h]; }
         [s addObject:[NSString stringWithFormat:@"%@#%@", f, [h substringToIndex:MIN((NSUInteger)12, h.length)]]];
     }
     return s;
@@ -111,13 +138,13 @@ void VGStartPersistenceMonitor(dispatch_queue_t q) {
         @[VJBNS("/usr/lib/TweakInject"), @(VGSeverityMedium), @"Tweak ajouté ou modifié"],
         @[VJBNS("/Library/MobileSubstrate/DynamicLibraries"), @(VGSeverityMedium), @"Tweak ajouté ou modifié"],
         @[@"/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles",
-          @(VGSeverityHigh), @"Profil de configuration installé ou modifié"],
+          @(VGSeverityHigh), @"Profil de configuration installé"],
     ];
     __block unsigned long long shutdownOffset = 0;
-    every(q, 120, ^{
+    every(q, 600, ^{
         for (NSArray *w in watched) {
             NSString *dir = w[0];
-            for (NSString *a in [VGBaseline addedFor:[@"dir:" stringByAppendingString:dir] current:dirFingerprint(dir)]) {
+            for (NSString *a in [VGBaseline addedFor:[@"dir2:" stringByAppendingString:dir] current:dirFingerprint(dir)]) {
                 NSString *file = [a componentsSeparatedByString:@"#"].firstObject;
                 report(@"INTEGRITY", [w[1] integerValue], @"integrity_persistence", w[2],
                     [NSString stringWithFormat:@"%@/%@. Ce qui est placé ici se lance ou s'injecte automatiquement.", dir, file],
@@ -126,7 +153,10 @@ void VGStartPersistenceMonitor(dispatch_queue_t q) {
         }
         // Magasin de certificats : un changement peut signaler une autorité ajoutée pour intercepter le HTTPS.
         NSString *ts = @"/private/var/protected/trustd/private/TrustStore.sqlite3";
-        NSString *h = VGSha256File(ts);
+        NSDictionary *tsAt = [[NSFileManager defaultManager] attributesOfItemAtPath:ts error:nil];
+        NSString *tsStamp = [NSString stringWithFormat:@"%.0f|%llu", tsAt.fileModificationDate.timeIntervalSince1970, tsAt.fileSize];
+        NSString *h = [tsStamp isEqual:[VGBaseline valueFor:@"truststore_stamp"]] ? [VGBaseline valueFor:@"truststore"] : VGSha256File(ts);
+        if (tsAt) [VGBaseline setValue:tsStamp for:@"truststore_stamp"];
         NSString *prev = [VGBaseline valueFor:@"truststore"];
         if (h && prev && ![h isEqual:prev])
             report(@"INTEGRITY", VGSeverityHigh, @"integrity_user_ca", @"Magasin de certificats modifié",
@@ -146,7 +176,10 @@ void VGStartPersistenceMonitor(dispatch_queue_t q) {
             NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"remaining client pid: \\d+ \\(([^)]+)\\)" options:0 error:nil];
             for (NSTextCheckingResult *m in [re matchesInString:txt ?: @"" options:0 range:NSMakeRange(0, txt.length)]) {
                 NSString *p = [txt substringWithRange:[m rangeAtIndex:1]];
-                if (!trustedPath(p))
+                // « /kernel/<UUID> » et les chemins système sont normaux ; Pegasus a été vu dans /private/var/db/, /private/var/tmp/.
+                BOOL suspicious = [p hasPrefix:@"/private/var/db/"] || [p hasPrefix:@"/private/var/tmp/"] || [p hasPrefix:@"/tmp/"] ||
+                                  [p hasPrefix:@"/private/tmp/"] || [p hasPrefix:@"/private/var/mobile/Media/"];
+                if (suspicious)
                     report(@"INTEGRITY", VGSeverityHigh, @"shutdown_log_anomaly", @"Processus inhabituel à l'arrêt",
                         [NSString stringWithFormat:@"%@ a retardé un arrêt de l'appareil. Ce signe a servi à repérer des infections Pegasus.", p],
                         nil, p, 0);
@@ -163,7 +196,7 @@ void VGStartCrashMonitor(dispatch_queue_t q) {
         @"com.apple.WebKit.WebContent", @"WebContent", @"callservicesd", @"assetsd", @"photoanalysisd", @"mDNSResponder",
         @"MobileSMS", @"FaceTime", @"avconferenced", @"locationd", @"homed", @"searchpartyd"];
     NSMutableArray<NSNumber *> *recent = [NSMutableArray new];
-    every(q, 60, ^{
+    every(q, 300, ^{
         NSString *dir = @"/private/var/mobile/Library/Logs/CrashReporter";
         double since = [[VGBaseline valueFor:@"crash_last"] doubleValue];
         double newest = since;
@@ -225,7 +258,9 @@ static NSString *hostPart(NSString *endpoint) {
 static BOOL isLoopback(NSString *h) { return [h hasPrefix:@"127."] || [h isEqual:@"::1"] || [h hasPrefix:@"localhost"]; }
 
 void VGStartNetworkMonitor(dispatch_queue_t q) {
-    every(q, [VGPrefs pollSeconds], ^{
+    __block int tick = 0;
+    every(q, 180, ^{
+        if (skipWhileIdle(&tick)) return;
         lsofSockets(@[@"-iTCP", @"-sTCP:ESTABLISHED", @"-iUDP"], ^(pid_t pid, NSString *cmd, NSString *n) {
             NSArray *lr = [n componentsSeparatedByString:@"->"];
             if (lr.count != 2) return;
@@ -260,7 +295,8 @@ static int securityLevel(WiFiNetworkRef net) {
 void VGStartWifiMonitor(dispatch_queue_t q) {
     VGWiFiLoad();
     __block NSString *sessionSsid = nil, *sessionGwMac = nil;
-    every(q, [VGPrefs pollSeconds], ^{
+    __block int tick = 0;
+    dispatch_block_t check = ^{
         WiFiNetworkRef net = VGWiFiCopyCurrentNetwork();
         if (!net) { sessionSsid = nil; sessionGwMac = nil; return; }
         NSString *ssid = (__bridge NSString *)VGWiFi.getSSID(net) ?: @"";
@@ -324,6 +360,12 @@ void VGStartWifiMonitor(dispatch_queue_t q) {
             report(@"WIFI", VGSeverityHigh, @"arp_duplicate_mac", @"Usurpation de la passerelle (ARP)",
                 [NSString stringWithFormat:@"Sur « %@ », %@ partage(nt) l'adresse MAC de la passerelle %@.", ssid, [clones componentsJoinedByString:@", "], gw],
                 nil, gw, 0);
+    };
+    every(q, 120, ^{ if (!skipWhileIdle(&tick)) check(); });
+    // Changement de réseau : contrôle immédiat (nouveau point d'accès, nouvelle passerelle).
+    int t;
+    notify_register_dispatch("com.apple.system.config.network_change", &t, q, ^(int token) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), q, check);
     });
 }
 

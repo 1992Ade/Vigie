@@ -15,6 +15,7 @@ import app.vigie.data.KnownAccessPoint
 import app.vigie.data.Severity
 import app.vigie.data.Source
 import app.vigie.monitor.Detector
+import app.vigie.monitor.DeviceState
 import app.vigie.root.Cmd
 import app.vigie.root.Root
 import kotlinx.coroutines.channels.Channel
@@ -56,7 +57,8 @@ class WifiWatchdog(private val ctx: Context, private val app: VigieApp) : Detect
             NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback)
         while (currentCoroutineContext().isActive) {
             // Réveil à chaque changement, ou périodiquement pour la surveillance ARP.
-            withTimeoutOrNull(app.prefs.pollSeconds * 1000L) { changes.receive() }
+            // Réveil sur changement de réseau ; sinon contrôle ARP périodique (plus espacé écran éteint).
+            withTimeoutOrNull(app.prefs.pollSeconds * 2000L * DeviceState.idleFactor()) { changes.receive() }
             if (caps != null) runCatching { check() }
             delay(500)
         }

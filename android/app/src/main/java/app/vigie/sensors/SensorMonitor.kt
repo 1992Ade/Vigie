@@ -35,6 +35,7 @@ enum class Sensor(val op: String, val label: String) {
 class SensorMonitor(private val ctx: Context, private val app: VigieApp) : Detector {
     override val name = "capteurs"
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private var pollCount = 0
     private val main = Handler(Looper.getMainLooper())
     private val cameraManager = ctx.getSystemService(CameraManager::class.java)
     private val audioManager = ctx.getSystemService(AudioManager::class.java)
@@ -54,8 +55,12 @@ class SensorMonitor(private val ctx: Context, private val app: VigieApp) : Detec
         while (currentCoroutineContext().isActive) {
             val woke = withTimeoutOrNull(app.prefs.pollSeconds * 1000L) { wake.receive() } != null
             val rooted = Root.available()   // l'accès root peut être accordé après le démarrage
-            if (rooted) pollAppOps()
-            else if (woke && !DeviceState.screenOn) {
+            // Avec le module Xposed, les accès arrivent en temps réel : pas de sondage coûteux.
+            // Sinon on sonde (dumpsys appops est lourd) : à chaque rappel caméra/micro, et périodiquement pour la localisation.
+            pollCount++
+            if (rooted) {
+                if (!app.hookActive && (woke || pollCount % (2 * DeviceState.idleFactor()) == 0)) pollAppOps()
+            } else if (woke && !DeviceState.screenOn) {
                 // Sans root on ne connaît pas l'auteur, mais un accès écran éteint mérite une alerte.
                 app.events.report(Source.SENSOR, Severity.HIGH, "sensor_screen_off_anon",
                     "Caméra ou micro activé écran éteint", "Activez le root pour identifier l'application responsable.")
@@ -69,7 +74,7 @@ class SensorMonitor(private val ctx: Context, private val app: VigieApp) : Detec
     }
 
     private suspend fun pollAppOps() {
-        val windowMs = app.prefs.pollSeconds * 1000L + 5_000
+        val windowMs = app.prefs.pollSeconds * 2000L * DeviceState.idleFactor() + 5_000
         for (sensor in Sensor.entries) {
             val out = Root.run(Cmd.dumpsysAppops(sensor.op))
             for (a in AppOpsParser.recentAccesses(out, windowMs)) {

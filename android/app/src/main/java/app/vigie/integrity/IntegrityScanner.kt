@@ -6,6 +6,7 @@ import app.vigie.data.BaselineEntry
 import app.vigie.data.Severity
 import app.vigie.data.Source
 import app.vigie.monitor.Detector
+import app.vigie.monitor.DeviceState
 import app.vigie.root.Cmd
 import app.vigie.root.Root
 import app.vigie.util.Apps
@@ -32,12 +33,12 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
     )
 
     private val checks = listOf(
-        Check("root_modules", Severity.HIGH, "Module root ajouté ou modifié",
+        Check("root_modules2", Severity.HIGH, "Module root ajouté ou modifié",
             { "Module root : $it. Les modules root s'exécutent au démarrage avec tous les droits." }) {
-            // Empreinte de chaque fichier de chaque module : un script modifié change l'empreinte.
-            Root.run(Cmd.sha256Dir("/data/adb/modules")).mapNotNull { l ->
-                val parts = l.trim().split(Regex("\\s+"), limit = 2)
-                if (parts.size == 2) "${parts[1].removePrefix("/data/adb/modules/")}#${parts[0].take(12)}" else null
+            // Empreinte légère de chaque fichier de chaque module (date de modification + taille).
+            Root.run(Cmd.statTree("/data/adb/modules")).mapNotNull { l ->
+                val f = l.split('|', limit = 3)
+                if (f.size == 3) "${f[2].removePrefix("/data/adb/modules/")}#${f[0]}-${f[1]}" else null
             }.toSet()
         },
         Check("root_grants", Severity.HIGH, "Nouvelle app avec accès root",
@@ -96,10 +97,12 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
     )
 
     override suspend fun run() {
+        var round = 0
         while (currentCoroutineContext().isActive) {
-            for (c in checks) runCatching { compare(c) }
+            // Processus : toutes les 2 min (8 min écran éteint). Réglages et fichiers : toutes les 10 min.
             runCatching { checkProcesses() }
-            delay(maxOf(60_000L, app.prefs.pollSeconds * 4000L))
+            if (round++ % 5 == 0) for (c in checks) runCatching { compare(c) }
+            delay(2 * 60_000L * DeviceState.idleFactor())
         }
     }
 
@@ -131,7 +134,11 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
             val path = exe.removeSuffix(" (deleted)")
             val deleted = exe.endsWith("(deleted)")
 
-            app.iocs.matchProcess(comm)?.let { hit ->
+            // Les noms de processus des indicateurs viennent surtout d'iOS (Pegasus imitait des noms de démons comme
+            // « gatekeeperd », qui existe réellement sur Android). Un exécutable des partitions système en lecture seule
+            // (vérifiées au démarrage) n'est qu'un homonyme : on ne le signale pas.
+            val systemPartition = SYSTEM_PARTITIONS.any { path.startsWith(it) }
+            if (!systemPartition) app.iocs.matchProcess(comm)?.let { hit ->
                 app.events.report(Source.INTEGRITY, Severity.CRITICAL, "ioc_process", "Processus d'un logiciel espion connu",
                     "$comm (PID $pid, $path) correspond aux indicateurs « ${hit.campaign} ».", target = "$comm|$path", once = true)
             }
@@ -161,6 +168,7 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
 
     companion object {
         val SUSPICIOUS_DIRS = listOf("/data/local/tmp", "/dev/", "/sdcard", "/storage/", "/data/data/", "/tmp")
+        val SYSTEM_PARTITIONS = listOf("/system/", "/system_ext/", "/vendor/", "/product/", "/odm/", "/apex/")
         /** Binaires des gestionnaires root, réécrits lors des mises à jour et installations de modules. */
         val ROOT_MANAGER_BINARIES = listOf(
             "/data/adb/ksud", "/data/adb/ksu/bin/",                 // KernelSU et dérivés

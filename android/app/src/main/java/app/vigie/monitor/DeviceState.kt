@@ -37,6 +37,9 @@ object DeviceState {
 
     fun unregister(ctx: Context) = runCatching { ctx.unregisterReceiver(receiver) }
 
+    /** Multiplicateur des intervalles : les analyses ralentissent écran éteint pour économiser la batterie. */
+    fun idleFactor(): Int = if (screenOn) 1 else 4
+
     /** Écran éteint depuis plus de [ms] millisecondes. */
     fun screenOffFor(ms: Long) = !screenOn && System.currentTimeMillis() - screenOffSince > ms
 

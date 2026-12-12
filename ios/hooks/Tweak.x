@@ -5,10 +5,11 @@
 // Règle d'or : ne jamais faire planter le processus hôte. Toute erreur désactive le module concerné.
 
 #import <Foundation/Foundation.h>
-#import <UIKit/UIKit.h>
 #import <dns_sd.h>
 #import <notify.h>
+#import <unistd.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <substrate.h>
 #import "../common/VigieCommon.h"
 
@@ -33,8 +34,11 @@ static void loadLists(void) {
 }
 
 /** Renvoie l'index IOC (ou UINT32_MAX pour un blocage manuel) si le nom ou un domaine parent est bloqué, sinon -1. */
+static dispatch_once_t gListsOnce;
+
 static int64_t blockedIndex(const char *host) {
-    if (!host) return -1;
+    if (!host || !gDnsQ) return -1;
+    dispatch_once(&gListsOnce, ^{ loadLists(); });
     NSString *d = [[NSString stringWithUTF8String:host] lowercaseString];
     if ([d hasSuffix:@"."]) d = [d substringToIndex:d.length - 1];
     __block NSDictionary *idx; __block NSSet *man;
@@ -87,13 +91,14 @@ static void signalBlock(int64_t index) {
 static NSMutableDictionary<NSString *, NSValue *> *gOrigImps;
 static NSMutableSet<NSString *> *gActive;
 
-@interface SpringBoard : UIApplication
-- (id)_accessibilityFrontMostApplication;
-@end
-
+/** App au premier plan, par le runtime (pas de lien à UIKit : SpringBoard l'a déjà chargé). */
 static NSString *frontmostBundle(void) {
     @try {
-        id app = [(SpringBoard *)[UIApplication sharedApplication] _accessibilityFrontMostApplication];
+        Class uiapp = objc_getClass("UIApplication");
+        id sb = uiapp ? ((id (*)(id, SEL))objc_msgSend)(uiapp, sel_registerName("sharedApplication")) : nil;
+        SEL front = sel_registerName("_accessibilityFrontMostApplication");
+        if (![sb respondsToSelector:front]) return nil;
+        id app = ((id (*)(id, SEL))objc_msgSend)(sb, front);
         return [app valueForKey:@"bundleIdentifier"];
     } @catch (__unused id e) { return nil; }
 }
@@ -185,18 +190,36 @@ static void installSensorHooks(void) {
 
 #pragma mark - Initialisation
 
+/** Processus où l'on n'injecte rien : démarrage du système, sécurité, réseau de base. */
+static BOOL excludedProcess(NSString *name) {
+    static NSSet *deny;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        deny = [NSSet setWithObjects:@"vigied", @"launchd", @"backboardd", @"cfprefsd", @"runningboardd", @"installd",
+                @"securityd", @"trustd", @"lockdownd", @"mDNSResponder", @"mDNSResponderHelper", @"configd", @"logd",
+                @"keybagd", @"UserEventAgent", @"powerd", @"thermalmonitord", @"watchdogd", @"amfid", @"containermanagerd",
+                @"fseventsd", @"notifyd", @"syslogd", @"diagnosticd", @"ReportCrash", @"sandboxd", @"opendirectoryd",
+                @"jbctl", @"jailbreakd", @"bootstrapd", @"launchdhook", @"Sileo", @"Zebra", @"Dopamine", nil];
+    });
+    return [deny containsObject:name];
+}
+
 %ctor {
     @autoreleasepool {
         NSString *proc = [NSProcessInfo processInfo].processName;
-        if ([proc isEqual:@"vigied"]) return;
-        NSString *bundle = [NSBundle mainBundle].bundleIdentifier;
+        if (excludedProcess(proc)) return;
+        // Interrupteur d'urgence : créer ce fichier désactive tous les hooks au prochain lancement des processus.
+        if (access(VJB("/var/mobile/Library/Vigie/hooks-disabled"), F_OK) == 0) return;
 
+        NSString *bundle = [NSBundle mainBundle].bundleIdentifier;
         if ([bundle isEqual:@"com.apple.springboard"]) {
-            @try { installSensorHooks(); } @catch (__unused id e) {}
+            // Capteurs : installé 15 s après le lancement de SpringBoard, une fois l'interface prête.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                @try { installSensorHooks(); } @catch (__unused id e) {}
+            });
         }
 
         gDnsQ = dispatch_queue_create("app.vigie.hooks.dns", DISPATCH_QUEUE_SERIAL);
-        loadLists();
         int t;
         notify_register_dispatch(VIGIE_NOTIFY_RELOAD, &t, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^(int token) { loadLists(); });
         %init(DNS);

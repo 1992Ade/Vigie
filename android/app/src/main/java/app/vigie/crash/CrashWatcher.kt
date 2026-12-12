@@ -24,7 +24,7 @@ class CrashWatcher(private val app: VigieApp) : Detector {
         while (currentCoroutineContext().isActive) {
             runCatching { scanTombstones() }
             runCatching { scanDropbox() }
-            delay(60_000L)
+            delay(5 * 60_000L)
         }
     }
 

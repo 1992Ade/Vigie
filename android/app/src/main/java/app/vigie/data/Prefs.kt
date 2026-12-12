@@ -47,6 +47,6 @@ class Prefs(ctx: Context) {
 
     /** Période de scan (secondes) des modules par sondage. */
     var pollSeconds: Int
-        get() = p.getInt("poll_s", 15)
-        set(v) = p.edit().putInt("poll_s", v.coerceIn(5, 300)).apply()
+        get() = p.getInt("poll_s2", 30)
+        set(v) = p.edit().putInt("poll_s2", v.coerceIn(10, 300)).apply()
 }

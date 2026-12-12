@@ -63,6 +63,8 @@ class Cmd private constructor(val line: String) {
         /** Liste fichiers + date (epoch) + taille, sans suivre les liens. */
         fun listStat(p: String) = Cmd("find '${path(p)}' -maxdepth 1 -type f -exec stat -c '%Y|%s|%n' {} +")
         fun sha256Dir(p: String) = Cmd("find '${path(p)}' -maxdepth 2 -type f -exec sha256sum {} +")
+        /** Empreinte légère (date|taille|chemin) : bien moins coûteuse qu'un SHA-256 de chaque fichier. */
+        fun statTree(p: String) = Cmd("find '${path(p)}' -maxdepth 3 -type f -exec stat -c '%Y|%s|%n' {} +")
         /** Contenu binaire en hexadécimal (toybox xxd). */
         fun hex(p: String) = Cmd("xxd -p '${path(p)}'")
         /** UID autorisées par Magisk (sortie « uid=10123 »). */

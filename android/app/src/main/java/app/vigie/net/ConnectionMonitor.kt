@@ -40,7 +40,7 @@ class ConnectionMonitor(private val ctx: Context, private val app: VigieApp) : D
                 lastVolumeCheck = System.currentTimeMillis()
                 checkScreenOffUploads()
             }
-            delay(app.prefs.pollSeconds * 1000L)
+            delay(app.prefs.pollSeconds * 1000L * DeviceState.idleFactor())
         }
     }
 

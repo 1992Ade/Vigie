@@ -290,7 +290,7 @@ private fun SettingsScreen(app: VigieApp) {
 
         HorizontalDivider()
         Text("Fréquence d'analyse : ${poll.toInt()} s", style = MaterialTheme.typography.titleMedium)
-        Slider(poll, { poll = it }, valueRange = 5f..120f, onValueChangeFinished = { app.prefs.pollSeconds = poll.toInt() })
+        Slider(poll, { poll = it }, valueRange = 10f..120f, onValueChangeFinished = { app.prefs.pollSeconds = poll.toInt() })
         Text("Plus court = détection plus rapide, mais plus de batterie.", style = MaterialTheme.typography.bodySmall)
 
         HorizontalDivider()
