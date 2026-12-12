@@ -15,7 +15,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Module Vector / LSPosed, chargé dans system_server (portée « android »).
+ * Module Xposed (Vector, LSPosed…), chargé dans system_server (portée « android »).
  * Il observe les opérations AppOps sensibles (caméra, micro, localisation) au moment où elles ont lieu
  * et les transmet à Vigie par une diffusion explicite que seul le système peut émettre.
  *

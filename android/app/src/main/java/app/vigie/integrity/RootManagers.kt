@@ -9,7 +9,7 @@ import java.security.MessageDigest
 
 /**
  * Surveillance du gestionnaire root lui-même : c'est lui qui décide qui devient root.
- * Un adaptateur par famille : Magisk, KernelSU et dérivés (Next, SukiSU, ReSukiSU, OriginSU, KazeSU…), APatch.
+ * Un adaptateur par famille : Magisk, KernelSU et dérivés (Next, SukiSU-Ultra, ReSukiSU, OriginSU, KazeSU…), APatch et FolkPatch.
  */
 object RootManagers {
 
@@ -19,7 +19,7 @@ object RootManagers {
         "me.weishu.kernelsu", "com.rifsxd.ksunext", "com.sukisu.ultra", "com.resukisu.manager",
         "com.originsu.manager", "me.bmax.apatch",
     )
-    private val MANAGER_HINTS = listOf("kernelsu", "ksu", "magisk", "apatch", "sukisu", "kazesu", "originsu")
+    private val MANAGER_HINTS = listOf("kernelsu", "ksu", "magisk", "apatch", "folkpatch", "sukisu", "resukisu", "kazesu", "originsu")
 
     /** Apps autorisées à devenir root, quelle que soit la famille du gestionnaire. */
     suspend fun grantedApps(ctx: Context): Set<String> = buildSet {

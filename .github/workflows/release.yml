@@ -1,0 +1,61 @@
+name: Release
+
+# Pousser un tag « vX.Y.Z » compile Android + iOS (roothide, rootless) et publie la release.
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag à publier (ex. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  ios:
+    uses: ./.github/workflows/ios.yml
+
+  publish:
+    needs: [ android, ios ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+
+      - name: Rassembler les fichiers
+        run: |
+          mkdir -p out
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          cp dist/vigie-apk/*.apk "out/Vigie-${TAG}.apk"
+          cp dist/vigie-ios-roothide/*.deb "out/"
+          cp dist/vigie-ios-rootless/*.deb "out/"
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          ## Fichiers
+
+          | Fichier | Pour |
+          |---|---|
+          | \`Vigie-${TAG}.apk\` | Android rooté (n'importe quel gestionnaire root ; module Xposed optionnel) |
+          | \`app.vigie_*_iphoneos-arm64e.deb\` | iOS **roothide** (Dopamine-roothide) |
+          | \`app.vigie_*_iphoneos-arm64.deb\` | iOS **rootless** (Dopamine, palera1n) |
+
+          Vérifiez l'empreinte avec \`SHA256SUMS.txt\`.
+
+          > Version préliminaire : compilée par la CI, à valider sur appareil. Voir le README pour l'installation.
+          NOTES
+          gh release create "$TAG" out/* --title "Vigie $TAG" --notes-file notes.md --prerelease \
+            || gh release upload "$TAG" out/* --clobber

@@ -1,6 +1,6 @@
 # Vigie
 
-Surveillance anti-espionnage **sur l'appareil**, pour Android (root + Vector/LSPosed) et iOS (jailbreak roothide / rootless).
+Surveillance anti-espionnage **sur l'appareil**, pour Android (rooté, avec ou sans framework Xposed) et iOS (jailbreak roothide / rootless).
 
 Vigie tourne en continu sur le téléphone, détecte au moment où ils se produisent les signes d'une intrusion
 (domaines et IP de logiciels espions connus, faux points d'accès Wi-Fi, accès caméra/micro suspects,
@@ -18,7 +18,7 @@ elle utilise les mêmes indicateurs de compromission et exporte un journal analy
 ## Structure
 
 ```
-android/   application Android (Kotlin, Compose) + module Vector
+android/   application Android (Kotlin, Compose) + module Xposed intégré
 ios/       démon + hooks + application iOS (Theos ; roothide et rootless)
 shared/    format d'export commun, documentation des règles
 ```
@@ -27,7 +27,7 @@ shared/    format d'export commun, documentation des règles
 
 ### Modules
 
-| Module | Sans root | Avec root | Avec Vector |
+| Module | Sans root | Avec root | Avec un framework Xposed |
 |---|---|---|---|
 | Filtrage DNS (VPN local) + indicateurs MVT/Amnesty | ✔ | ✔ | ✔ |
 | Connexions réseau (sockets noyau, ports ouverts, envois écran éteint) | – | ✔ | ✔ |
@@ -39,11 +39,27 @@ shared/    format d'export commun, documentation des règles
 
 Le journal est stocké dans une base **SQLCipher** dont la clé est protégée par le Keystore Android.
 
+### Prérequis : root et Xposed
+
+Vigie ne dépend d'**aucun gestionnaire root particulier** : il demande l'accès root de façon standard (libsu),
+donc tout gestionnaire fait l'affaire — Magisk, KernelSU, KernelSU-Next, SukiSU-Ultra, ReSukiSU, APatch, FolkPatch…
+De même, le module de surveillance des capteurs en temps réel utilise l'API Xposed classique :
+**Vector** (recommandé, open source) ou **LSPosed** conviennent.
+
+Pour choisir et installer un gestionnaire root ou un framework Xposed, voir la page de référence
+[Root management — awesome-android-root](https://github.com/awesome-android-root/awesome-android-root/blob/main/docs/apps-and-modules/root-management.md).
+
+Sans framework Xposed, Vigie fonctionne quand même (les capteurs sont alors relevés par sondage).
+Sans root, seuls le filtrage DNS, une partie de la surveillance Wi-Fi et les rappels caméra/micro restent actifs.
+
+Vigie surveille aussi **le gestionnaire root lui-même** : il alerte quand une nouvelle app obtient l'accès root
+(adaptateurs Magisk, famille KernelSU, APatch/FolkPatch) et quand un gestionnaire est installé ou re-signé par un autre certificat.
+
 ### Installation
 
-1. Récupérer l'APK dans l'onglet **Actions** (artefact `vigie-apk`) ou dans les **Releases**, et vérifier son SHA-256.
-2. Installer, ouvrir, activer la protection : accorder la notification, le VPN, puis l'accès root dans le gestionnaire.
-3. *(Optionnel)* Activer le module dans Vector/LSPosed avec la portée **Framework système**, puis redémarrer.
+1. Télécharger l'APK depuis les **[Releases](https://github.com/1992Ade/Vigie/releases)** et vérifier son SHA-256 (`SHA256SUMS.txt`).
+2. Installer, ouvrir, activer la protection : accorder la notification, le VPN, puis l'accès root dans votre gestionnaire.
+3. *(Optionnel)* Activer le module « Vigie » dans Vector ou LSPosed avec la portée **Framework système**, puis redémarrer.
 4. Si le DNS privé est réglé sur un fournisseur précis, le repasser sur « Automatique » (sinon il contourne le filtrage).
 
 Les réactions automatiques sont **désactivées par défaut** : à régler dans l'onglet Réglages.
@@ -54,6 +70,8 @@ Les réactions automatiques sont **désactivées par défaut** : à régler dans
 cd android
 ./gradlew assembleRelease
 ```
+
+Publier une version : pousser un tag `vX.Y.Z` ; le workflow « Release » compile Android et iOS et publie les fichiers.
 
 Signature de release dans la CI : définir les secrets `VIGIE_KEYSTORE_B64` (keystore en base64),
 `VIGIE_KEYSTORE_PASSWORD`, `VIGIE_KEY_ALIAS`, `VIGIE_KEY_PASSWORD`. Sans eux, l'APK est signé avec une clé de débogage.
@@ -69,7 +87,7 @@ Une app root est une cible. Vigie :
 
 - Les volumes réseau par app viennent de `NetworkStatsManager`, dont les tranches durent environ deux heures :
   la règle « envoi écran éteint » ne se déclenche qu'après de longues périodes de veille.
-- Le format de `dumpsys appops` varie selon les versions d'Android ; le module Vector est la source fiable pour les capteurs.
+- Le format de `dumpsys appops` varie selon les versions d'Android ; le module Xposed (Vector, LSPosed) est la source fiable pour les capteurs.
 - La première analyse enregistre l'état actuel comme **référence** : installer Vigie sur un appareil déjà compromis
   ne révélera pas l'existant par différence (les indicateurs et les règles absolues, eux, s'appliquent).
 

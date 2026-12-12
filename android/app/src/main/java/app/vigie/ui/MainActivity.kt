@@ -134,7 +134,7 @@ private fun Dashboard(app: VigieApp) {
         }
 
         StatusRow("Accès root", when (rooted) { null -> "vérification…"; true -> "accordé"; false -> "absent : surveillance limitée" }, rooted == true)
-        StatusRow("Module Vector", if (app.hookActive) "actif (temps réel)" else "aucun événement reçu (activez-le dans Vector, portée « Système »)", app.hookActive)
+        StatusRow("Module Xposed", if (app.hookActive) "actif (temps réel)" else "aucun événement reçu (activez « Vigie » dans Vector ou LSPosed, portée « Framework système »)", app.hookActive)
         StatusRow("Indicateurs de compromission", if (iocCount > 0) "$iocCount indicateurs" else "pas encore téléchargés", iocCount > 0)
         if (privateDnsStrict) {
             StatusRow("DNS privé", "mode « fournisseur » actif : il contourne le filtrage DNS. Repassez-le sur « Automatique ».", false)
