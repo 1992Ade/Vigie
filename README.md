@@ -19,7 +19,7 @@ elle utilise les mêmes indicateurs de compromission et exporte un journal analy
 
 ```
 android/   application Android (Kotlin, Compose) + module Vector
-ios/       tweak + application iOS (Theos) — à venir
+ios/       démon + hooks + application iOS (Theos ; roothide et rootless)
 shared/    format d'export commun, documentation des règles
 ```
 

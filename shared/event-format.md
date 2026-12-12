@@ -51,6 +51,21 @@ et plus tard à l'envoyer au serveur « témoin ».
 | `arp_gateway_changed`, `arp_duplicate_mac` | WIFI | élevée | usurpation ARP de la passerelle |
 | `sensor_camera`, `sensor_mic`, `sensor_*_location` | SENSOR | info → élevée | accès capteur selon contexte (écran, premier plan) |
 | `integrity_*` | INTEGRITY | faible → élevée | différence avec la référence système |
+| `integrity_root_grants` | INTEGRITY | élevée | nouvelle app autorisée à devenir root (Magisk, KernelSU et dérivés, APatch) |
+| `integrity_root_manager_cert` | INTEGRITY | critique | gestionnaire root nouveau ou signé par un autre certificat |
 | `suspicious_process` | INTEGRITY | élevée | exécutable dans un dossier temporaire ou effacé |
 | `crash_sensitive`, `crash_burst` | CRASH | moyenne / élevée | plantage(s) d'un composant exposé |
 | `panic`, `response:*` | RESPONSE | — | actions déclenchées |
+
+## Règles propres à iOS
+
+| rule | source | gravité | signification |
+|---|---|---|---|
+| `ioc_domain` | DNS | critique | domaine des indicateurs bloqué par le hook DNS (pkg = processus) |
+| `ioc_process` | INTEGRITY | critique | nom de processus des indicateurs (ex. Pegasus) |
+| `unknown_process_location` | INTEGRITY | moyenne | exécutable hors système, apps et jailbreak |
+| `integrity_persistence` | INTEGRITY | moyenne / élevée | LaunchDaemon, tweak ou profil de configuration ajouté ou modifié |
+| `integrity_user_ca` | INTEGRITY | élevée | magasin de certificats modifié |
+| `shutdown_log_anomaly` | INTEGRITY | élevée | processus inhabituel dans shutdown.log |
+
+Sur iOS, `pkg` est un identifiant de bundle (capteurs) ou un nom de processus.

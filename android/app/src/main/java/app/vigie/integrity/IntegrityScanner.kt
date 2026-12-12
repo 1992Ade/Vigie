@@ -39,6 +39,15 @@ class IntegrityScanner(private val ctx: Context, private val app: VigieApp) : De
                 if (parts.size == 2) "${parts[1].removePrefix("/data/adb/modules/")}#${parts[0].take(12)}" else null
             }.toSet()
         },
+        Check("root_grants", Severity.HIGH, "Nouvelle app avec accès root",
+            { "Accès root accordé : ${it.substringAfter(':')} (gestionnaire ${it.substringBefore(':')}). Une app root peut tout lire et tout modifier." }) {
+            RootManagers.grantedApps(ctx)
+        },
+        Check("root_manager_cert", Severity.CRITICAL, "Gestionnaire root nouveau ou re-signé",
+            { "${it.substringBefore('#')} est signé par le certificat ${it.substringAfter('#')}. " +
+                "S'il s'agit d'un gestionnaire déjà installé, il a été remplacé par une version signée par quelqu'un d'autre." }) {
+            RootManagers.managerCertificates(ctx)
+        },
         Check("kernel_modules", Severity.HIGH, "Module noyau chargé",
             { "Nouveau module noyau : $it." }) {
             Root.run(Cmd.cat("/proc/modules")).map { it.substringBefore(' ') }.filter { it.isNotEmpty() }.toSet()

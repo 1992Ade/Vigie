@@ -1,0 +1,20 @@
+#!/bin/sh
+# Complète le chemin du démon dans le plist launchd puis (re)charge le service.
+# Fonctionne en rootless (/var/jb) comme en roothide (préfixe aléatoire, outil « jbroot »).
+set -e
+if [ -f /var/jb/Library/LaunchDaemons/app.vigie.daemon.plist ]; then
+    PL=/var/jb/Library/LaunchDaemons/app.vigie.daemon.plist
+    BIN=/var/jb/usr/libexec/vigied
+elif command -v jbroot >/dev/null 2>&1; then
+    PL="$(jbroot /Library/LaunchDaemons/app.vigie.daemon.plist)"
+    BIN="$(jbroot /usr/libexec/vigied)"
+else
+    PL=/Library/LaunchDaemons/app.vigie.daemon.plist
+    BIN=/usr/libexec/vigied
+fi
+sed -i "s|@VIGIED@|$BIN|; s|<string>/[^<]*/usr/libexec/vigied</string>|<string>$BIN</string>|" "$PL"
+chown root:wheel "$PL"
+chmod 644 "$PL"
+launchctl unload "$PL" >/dev/null 2>&1 || true
+launchctl load -w "$PL"
+exit 0

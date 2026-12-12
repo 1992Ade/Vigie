@@ -1,0 +1,49 @@
+name: iOS
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'ios/**', 'shared/**', '.github/workflows/ios.yml' ]
+  pull_request:
+    paths: [ 'ios/**', 'shared/**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [ roothide, rootless ]
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils
+        run: brew install ldid make dpkg xz
+
+      # Le fork Theos de roothide gère les trois schémas (roothide, rootless, rootful).
+      - name: Theos (roothide) + SDK
+        run: |
+          git clone --recursive --depth 1 https://github.com/roothide/theos.git "$THEOS"
+          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          mkdir -p "$THEOS/sdks"
+          cp -R /tmp/sdks/iPhoneOS16.5.sdk "$THEOS/sdks/" || cp -R /tmp/sdks/*.sdk "$THEOS/sdks/"
+          ls "$THEOS/sdks"
+
+      - name: Compiler (${{ matrix.scheme }})
+        working-directory: ios
+        run: gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=${{ matrix.scheme }}
+
+      - name: Empreintes
+        working-directory: ios
+        run: shasum -a 256 packages/*.deb | tee packages/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vigie-ios-${{ matrix.scheme }}
+          path: ios/packages/

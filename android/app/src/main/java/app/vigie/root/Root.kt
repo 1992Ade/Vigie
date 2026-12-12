@@ -37,7 +37,7 @@ class Cmd private constructor(val line: String) {
         private val SAFE_PATH = Regex("^/[a-zA-Z0-9_./-]{1,200}$")
         private val READABLE_ROOTS = listOf(
             "/proc/", "/data/tombstones", "/data/system/dropbox", "/data/adb/modules",
-            "/data/misc/user/", "/data/local/tmp", "/sys/fs/selinux",
+            "/data/misc/user/", "/data/local/tmp", "/sys/fs/selinux", "/data/adb/ap/", "/data/adb/ksu/",
         )
 
         private fun pkg(p: String): String { require(PKG.matches(p)) { "paquet invalide" }; return p }
@@ -54,6 +54,10 @@ class Cmd private constructor(val line: String) {
         /** Liste fichiers + date (epoch) + taille, sans suivre les liens. */
         fun listStat(p: String) = Cmd("find '${path(p)}' -maxdepth 1 -type f -exec stat -c '%Y|%s|%n' {} +")
         fun sha256Dir(p: String) = Cmd("find '${path(p)}' -maxdepth 2 -type f -exec sha256sum {} +")
+        /** Contenu binaire en hexadécimal (toybox xxd). */
+        fun hex(p: String) = Cmd("xxd -p '${path(p)}'")
+        /** UID autorisées par Magisk (sortie « uid=10123 »). */
+        fun magiskAllowedUids() = Cmd("magisk --sqlite 'SELECT uid FROM policies WHERE policy=2'")
         fun getenforce() = Cmd("getenforce")
         fun settingsSecure(key: String) = Cmd("settings get secure ${op(key.uppercase()).lowercase()}")
         fun settingsGlobal(key: String) = Cmd("settings get global ${op(key.uppercase()).lowercase()}")

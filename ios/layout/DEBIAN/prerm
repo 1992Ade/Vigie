@@ -1,0 +1,5 @@
+#!/bin/sh
+for PL in /var/jb/Library/LaunchDaemons/app.vigie.daemon.plist "$(command -v jbroot >/dev/null 2>&1 && jbroot /Library/LaunchDaemons/app.vigie.daemon.plist)"; do
+    [ -n "$PL" ] && [ -f "$PL" ] && launchctl unload "$PL" >/dev/null 2>&1
+done
+exit 0
