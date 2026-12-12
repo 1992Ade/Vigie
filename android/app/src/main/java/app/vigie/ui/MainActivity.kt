@@ -31,6 +31,7 @@ import app.vigie.VigieApp
 import app.vigie.alert.label
 import app.vigie.data.Event
 import app.vigie.data.Severity
+import app.vigie.data.Source
 import app.vigie.export.Exporter
 import app.vigie.monitor.MonitorService
 import app.vigie.response.Action
@@ -189,8 +190,8 @@ private fun Journal(app: VigieApp) {
         if (events.isEmpty()) Text("Aucun événement.", Modifier.padding(16.dp))
         LazyColumn(contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(events, key = { it.id }) { e ->
-                EventCard(e, onAllow = if (e.severity >= Severity.LOW && e.source != app.vigie.data.Source.RESPONSE &&
-                    e.source != app.vigie.data.Source.SYSTEM) ({ app.events.allow(e) }) else null)
+                EventCard(e, onAllow = if (e.severity >= Severity.LOW && e.source != Source.RESPONSE &&
+                    e.source != Source.SYSTEM) ({ app.events.allow(e) }) else null)
             }
         }
     }
