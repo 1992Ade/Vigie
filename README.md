@@ -1,97 +1,108 @@
 # Vigie
 
-Surveillance anti-espionnage **sur l'appareil**, pour Android (rooté, avec ou sans framework Xposed) et iOS (jailbreak roothide / rootless).
+**English** | [Français](README.fr.md)
 
-Vigie tourne en continu sur le téléphone, détecte au moment où ils se produisent les signes d'une intrusion
-(domaines et IP de logiciels espions connus, faux points d'accès Wi-Fi, accès caméra/micro suspects,
-modifications du système, plantages de composants exposés) et peut **réagir** : bloquer, retirer une permission,
-couper le Wi-Fi, passer en mode avion.
+**On-device** anti-spyware monitoring for Android (rooted, with or without an Xposed framework) and iOS (roothide / rootless jailbreak).
 
-Vigie complète [MVT](https://github.com/mvt-project/mvt) (analyse forensique *a posteriori* depuis un ordinateur) :
-elle utilise les mêmes indicateurs de compromission et exporte un journal analysable à part.
+Vigie runs continuously on the phone, detects signs of intrusion as they happen
+(domains and IPs of known spyware, rogue Wi-Fi access points, suspicious camera/microphone access,
+system modifications, crashes of exposed components) and can **respond**: block, revoke a permission,
+turn Wi-Fi off, switch to airplane mode.
 
-> **Limites, à lire.** Un implant qui obtient les droits noyau peut masquer son activité aux yeux de toute app
-> tournant sur le même appareil, Vigie comprise. Vigie arrête les menaces courantes (stalkerwares, apps malveillantes,
-> réseaux piégés, campagnes connues) et laisse des traces exploitables ; contre un logiciel espion de niveau étatique,
-> les vraies défenses restent les mises à jour, le redémarrage fréquent et une analyse experte.
+Vigie complements [MVT](https://github.com/mvt-project/mvt) (after-the-fact forensic analysis from a computer):
+it uses the same indicators of compromise and exports a log that can be analysed separately.
 
-## Structure
+> **Limitations, please read.** An implant that gains kernel privileges can hide its activity from any app
+> running on the same device, Vigie included. Vigie stops common threats (stalkerware, malicious apps,
+> rogue networks, known campaigns) and leaves usable evidence; against state-grade spyware, the real defences
+> remain updates, frequent reboots and expert analysis.
+
+## Layout
 
 ```
-android/   application Android (Kotlin, Compose) + module Xposed intégré
-ios/       démon + hooks + application iOS (Theos ; roothide et rootless)
-shared/    format d'export commun, documentation des règles
+android/   Android app (Kotlin, Compose) + built-in Xposed module
+ios/       daemon + hooks + iOS app (Theos; roothide and rootless)
+shared/    common export format, rule documentation
 ```
+
+## iOS
+
+**roothide** (Dopamine-roothide) or **rootless** (Dopamine, palera1n) jailbreak, iOS 14 to 16: a root daemon (`vigied`),
+hooks injected by ElleKit (DNS filtering, sensor access in SpringBoard) and an app.
+`.deb` packages are in the [Releases](https://github.com/1992Ade/Vigie/releases); details in [ios/README.md](ios/README.md).
 
 ## Android
 
 ### Modules
 
-| Module | Sans root | Avec root | Avec un framework Xposed |
+| Module | No root | Root | Xposed framework |
 |---|---|---|---|
-| Filtrage DNS (VPN local) + indicateurs MVT/Amnesty | ✔ | ✔ | ✔ |
-| Connexions réseau (sockets noyau, ports ouverts, envois écran éteint) | – | ✔ | ✔ |
-| Wi-Fi (réseau ouvert, evil twin, ARP, DNS) | partiel | ✔ | ✔ |
-| Caméra / micro / localisation | « quelque chose » | qui + quand (sondage) | temps réel |
-| Intégrité (modules root/noyau, SELinux, accessibilité, CA, ADB, apps hors magasin, processus) | – | ✔ | ✔ |
-| Plantages de composants exposés | – | ✔ | ✔ |
-| Réactions graduées + tuile « Panique » | notification | ✔ | ✔ |
+| DNS filtering (local VPN) + MVT/Amnesty indicators | ✔ | ✔ | ✔ |
+| Network connections (kernel sockets, open ports, screen-off uploads) | – | ✔ | ✔ |
+| Wi-Fi (open network, evil twin, ARP, DNS) | partial | ✔ | ✔ |
+| Camera / microphone / location | "something" | who + when (polling) | real time |
+| Integrity (root/kernel modules, SELinux, accessibility, CAs, ADB, sideloaded apps, processes) | – | ✔ | ✔ |
+| Crashes of exposed components | – | ✔ | ✔ |
+| Graduated responses + "Panic" tile | notification | ✔ | ✔ |
 
-Le journal est stocké dans une base **SQLCipher** dont la clé est protégée par le Keystore Android.
+The log is stored in a **SQLCipher** database whose key is protected by the Android Keystore.
 
-### Prérequis : root et Xposed
+### Requirements: root and Xposed
 
-Vigie ne dépend d'**aucun gestionnaire root particulier** : il demande l'accès root de façon standard (libsu),
-donc tout gestionnaire fait l'affaire — Magisk, KernelSU, KernelSU-Next, SukiSU-Ultra, ReSukiSU, APatch, FolkPatch…
-De même, le module de surveillance des capteurs en temps réel utilise l'API Xposed classique :
-**Vector** (recommandé, open source) ou **LSPosed** conviennent.
+Vigie does not depend on **any particular root manager**: it requests root the standard way (libsu),
+so any manager works — Magisk, KernelSU, KernelSU-Next, SukiSU-Ultra, ReSukiSU, APatch, FolkPatch…
+Likewise, the real-time sensor module uses the classic Xposed API:
+**Vector** (recommended, open source) or **LSPosed** both work.
 
-Pour choisir et installer un gestionnaire root ou un framework Xposed, voir la page de référence
+To choose and install a root manager or an Xposed framework, see the reference page
 [Root management — awesome-android-root](https://github.com/awesome-android-root/awesome-android-root/blob/main/docs/apps-and-modules/root-management.md).
 
-Sans framework Xposed, Vigie fonctionne quand même (les capteurs sont alors relevés par sondage).
-Sans root, seuls le filtrage DNS, une partie de la surveillance Wi-Fi et les rappels caméra/micro restent actifs.
+Without an Xposed framework, Vigie still works (sensors are then checked by polling).
+Without root, only DNS filtering, part of the Wi-Fi monitoring and the camera/microphone callbacks remain active.
 
-Vigie surveille aussi **le gestionnaire root lui-même** : il alerte quand une nouvelle app obtient l'accès root
-(adaptateurs Magisk, famille KernelSU, APatch/FolkPatch) et quand un gestionnaire est installé ou re-signé par un autre certificat.
+Vigie also monitors **the root manager itself**: it alerts when a new app is granted root
+(adapters for Magisk, the KernelSU family, APatch/FolkPatch) and when a manager is installed or re-signed with another certificate.
 
 ### Installation
 
-1. Télécharger l'APK depuis les **[Releases](https://github.com/1992Ade/Vigie/releases)** et vérifier son SHA-256 (`SHA256SUMS.txt`).
-2. Installer, ouvrir, activer la protection : accorder la notification, le VPN, puis l'accès root dans votre gestionnaire.
-3. *(Optionnel)* Activer le module « Vigie » dans Vector ou LSPosed avec la portée **Framework système**, puis redémarrer.
-4. Si le DNS privé est réglé sur un fournisseur précis, le repasser sur « Automatique » (sinon il contourne le filtrage).
+1. Download the APK from the **[Releases](https://github.com/1992Ade/Vigie/releases)** and check its SHA-256 (`SHA256SUMS.txt`).
+2. Install, open, enable protection: grant notifications, the VPN, then root access in your manager.
+3. *(Optional)* Enable the "Vigie" module in Vector or LSPosed with the **System Framework** scope, then reboot.
+4. If Private DNS is set to a specific provider, switch it back to "Automatic" (otherwise it bypasses filtering).
 
-Les réactions automatiques sont **désactivées par défaut** : à régler dans l'onglet Réglages.
+Automatic responses are **disabled by default**: configure them in the Settings tab.
 
-### Compiler
+> The app interface is currently in French.
+
+### Building
 
 ```bash
 cd android
 ./gradlew assembleRelease
 ```
 
-Publier une version : pousser un tag `vX.Y.Z` ; le workflow « Release » compile Android et iOS et publie les fichiers.
+Publishing a version: push a `vX.Y.Z` tag, or run the "Release" workflow (Actions tab) with the desired version;
+it builds Android and iOS and publishes the files.
 
-Signature de release dans la CI : définir les secrets `VIGIE_KEYSTORE_B64` (keystore en base64),
-`VIGIE_KEYSTORE_PASSWORD`, `VIGIE_KEY_ALIAS`, `VIGIE_KEY_PASSWORD`. Sans eux, l'APK est signé avec une clé de débogage.
+Release signing in CI: set the secrets `VIGIE_KEYSTORE_B64` (base64 keystore),
+`VIGIE_KEYSTORE_PASSWORD`, `VIGIE_KEY_ALIAS`, `VIGIE_KEY_PASSWORD`. Without them, the APK is signed with a debug key.
 
-### Sécurité de l'app elle-même
+### Security of the app itself
 
-Une app root est une cible. Vigie :
-- n'exporte aucun composant sans protection (le récepteur du hook exige `UPDATE_APP_OPS_STATS`, réservée au système) ;
-- ne construit aucune commande root à partir de texte libre (fabriques validées dans `root/Root.kt`) ;
-- n'utilise pas de WebView, interdit le trafic en clair et exclut ses données des sauvegardes.
+A root app is a target. Vigie:
+- exports no unprotected component (the hook receiver requires `UPDATE_APP_OPS_STATS`, reserved to the system);
+- never builds a root command from free text (validated factories in `root/Root.kt`);
+- uses no WebView, forbids cleartext traffic and excludes its data from backups.
 
-### Précision des détections
+### Detection accuracy
 
-- Les volumes réseau par app viennent de `NetworkStatsManager`, dont les tranches durent environ deux heures :
-  la règle « envoi écran éteint » ne se déclenche qu'après de longues périodes de veille.
-- Le format de `dumpsys appops` varie selon les versions d'Android ; le module Xposed (Vector, LSPosed) est la source fiable pour les capteurs.
-- La première analyse enregistre l'état actuel comme **référence** : installer Vigie sur un appareil déjà compromis
-  ne révélera pas l'existant par différence (les indicateurs et les règles absolues, eux, s'appliquent).
+- Per-app network volumes come from `NetworkStatsManager`, whose buckets last about two hours:
+  the "screen-off upload" rule only fires after long idle periods.
+- The `dumpsys appops` format varies across Android versions; the Xposed module (Vector, LSPosed) is the reliable source for sensors.
+- The first scan records the current state as a **baseline**: installing Vigie on an already compromised device
+  will not reveal existing changes by diff (indicators and absolute rules still apply).
 
-## Cadre légal
+## Legal
 
-Vigie est un outil **défensif** destiné à protéger l'appareil de son utilisateur. Toute contribution visant à surveiller
-l'appareil d'un tiers ou à embarquer des outils d'exploitation sera refusée.
+Vigie is a **defensive** tool meant to protect its user's own device. Any contribution aimed at monitoring
+someone else's device or shipping exploitation tools will be rejected.
