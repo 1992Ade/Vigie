@@ -1,0 +1,79 @@
+# Vigie
+
+Surveillance anti-espionnage **sur l'appareil**, pour Android (root + Vector/LSPosed) et iOS (jailbreak roothide / rootless).
+
+Vigie tourne en continu sur le téléphone, détecte au moment où ils se produisent les signes d'une intrusion
+(domaines et IP de logiciels espions connus, faux points d'accès Wi-Fi, accès caméra/micro suspects,
+modifications du système, plantages de composants exposés) et peut **réagir** : bloquer, retirer une permission,
+couper le Wi-Fi, passer en mode avion.
+
+Vigie complète [MVT](https://github.com/mvt-project/mvt) (analyse forensique *a posteriori* depuis un ordinateur) :
+elle utilise les mêmes indicateurs de compromission et exporte un journal analysable à part.
+
+> **Limites, à lire.** Un implant qui obtient les droits noyau peut masquer son activité aux yeux de toute app
+> tournant sur le même appareil, Vigie comprise. Vigie arrête les menaces courantes (stalkerwares, apps malveillantes,
+> réseaux piégés, campagnes connues) et laisse des traces exploitables ; contre un logiciel espion de niveau étatique,
+> les vraies défenses restent les mises à jour, le redémarrage fréquent et une analyse experte.
+
+## Structure
+
+```
+android/   application Android (Kotlin, Compose) + module Vector
+ios/       tweak + application iOS (Theos) — à venir
+shared/    format d'export commun, documentation des règles
+```
+
+## Android
+
+### Modules
+
+| Module | Sans root | Avec root | Avec Vector |
+|---|---|---|---|
+| Filtrage DNS (VPN local) + indicateurs MVT/Amnesty | ✔ | ✔ | ✔ |
+| Connexions réseau (sockets noyau, ports ouverts, envois écran éteint) | – | ✔ | ✔ |
+| Wi-Fi (réseau ouvert, evil twin, ARP, DNS) | partiel | ✔ | ✔ |
+| Caméra / micro / localisation | « quelque chose » | qui + quand (sondage) | temps réel |
+| Intégrité (modules root/noyau, SELinux, accessibilité, CA, ADB, apps hors magasin, processus) | – | ✔ | ✔ |
+| Plantages de composants exposés | – | ✔ | ✔ |
+| Réactions graduées + tuile « Panique » | notification | ✔ | ✔ |
+
+Le journal est stocké dans une base **SQLCipher** dont la clé est protégée par le Keystore Android.
+
+### Installation
+
+1. Récupérer l'APK dans l'onglet **Actions** (artefact `vigie-apk`) ou dans les **Releases**, et vérifier son SHA-256.
+2. Installer, ouvrir, activer la protection : accorder la notification, le VPN, puis l'accès root dans le gestionnaire.
+3. *(Optionnel)* Activer le module dans Vector/LSPosed avec la portée **Framework système**, puis redémarrer.
+4. Si le DNS privé est réglé sur un fournisseur précis, le repasser sur « Automatique » (sinon il contourne le filtrage).
+
+Les réactions automatiques sont **désactivées par défaut** : à régler dans l'onglet Réglages.
+
+### Compiler
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+Signature de release dans la CI : définir les secrets `VIGIE_KEYSTORE_B64` (keystore en base64),
+`VIGIE_KEYSTORE_PASSWORD`, `VIGIE_KEY_ALIAS`, `VIGIE_KEY_PASSWORD`. Sans eux, l'APK est signé avec une clé de débogage.
+
+### Sécurité de l'app elle-même
+
+Une app root est une cible. Vigie :
+- n'exporte aucun composant sans protection (le récepteur du hook exige `UPDATE_APP_OPS_STATS`, réservée au système) ;
+- ne construit aucune commande root à partir de texte libre (fabriques validées dans `root/Root.kt`) ;
+- n'utilise pas de WebView, interdit le trafic en clair et exclut ses données des sauvegardes.
+
+### Précision des détections
+
+- Les volumes réseau par app viennent de `NetworkStatsManager`, dont les tranches durent environ deux heures :
+  la règle « envoi écran éteint » ne se déclenche qu'après de longues périodes de veille.
+- Le format de `dumpsys appops` varie selon les versions d'Android ; le module Vector est la source fiable pour les capteurs.
+- La première analyse enregistre l'état actuel comme **référence** : installer Vigie sur un appareil déjà compromis
+  ne révélera pas l'existant par différence (les indicateurs et les règles absolues, eux, s'appliquent).
+
+## Cadre légal
+
+Vigie est un outil **défensif** destiné à protéger l'appareil de son utilisateur. Toute contribution visant à surveiller
+l'appareil d'un tiers ou à embarquer des outils d'exploitation sera refusée.

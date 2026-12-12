@@ -1,0 +1,55 @@
+name: Android
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'android/**', 'shared/**', '.github/workflows/android.yml' ]
+  pull_request:
+    paths: [ 'android/**', 'shared/**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Clé de signature optionnelle : secret VIGIE_KEYSTORE_B64 (keystore en base64)
+      - name: Préparer la clé de signature
+        env:
+          KS_B64: ${{ secrets.VIGIE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/vigie.jks"
+            echo "VIGIE_KEYSTORE=$RUNNER_TEMP/vigie.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compiler
+        env:
+          VIGIE_KEYSTORE_PASSWORD: ${{ secrets.VIGIE_KEYSTORE_PASSWORD }}
+          VIGIE_KEY_ALIAS: ${{ secrets.VIGIE_KEY_ALIAS }}
+          VIGIE_KEY_PASSWORD: ${{ secrets.VIGIE_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Empreinte SHA-256
+        run: sha256sum app/build/outputs/apk/release/*.apk | tee app/build/outputs/apk/release/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vigie-apk
+          path: android/app/build/outputs/apk/release/
