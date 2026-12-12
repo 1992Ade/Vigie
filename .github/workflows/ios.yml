@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
@@ -21,7 +21,7 @@ jobs:
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Outils
         run: brew install ldid make dpkg xz
@@ -43,7 +43,7 @@ jobs:
         working-directory: ios
         run: shasum -a 256 packages/*.deb | tee packages/SHA256SUMS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: vigie-ios-${{ matrix.scheme }}
           path: ios/packages/
