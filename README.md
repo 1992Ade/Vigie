@@ -95,7 +95,7 @@ Release signing in CI: repository secrets `VIGIE_KEYSTORE_B64` (base64 PKCS12 ke
 `VIGIE_KEYSTORE_PASSWORD`. Without them, the APK is signed with a debug key.
 
 Official signing certificate (SHA-256):
-`C6:79:9C:2A:76:FD:C8:83:EE:B7:9E:3F:B5:58:F0:6F:7A:51:95:80:54:EB:D0:5B:C7:C4:89:A6:79:1D:94:1D`
+`F6:20:31:BE:F5:34:01:F8:80:4C:86:AC:03:53:83:6A:F2:23:04:E6:9D:9D:23:A4:62:F6:64:DF:6D:78:D2:D0`
 
 ### Security of the app itself
 
