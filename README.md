@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/assets/icon.png" width="128" alt="Vigie icon">
+</p>
+
 # Vigie
 
 **English** | [Français](README.fr.md)
